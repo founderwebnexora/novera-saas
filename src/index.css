@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #d1d5db;
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: #94a3b8;
+  }
+}
+
+@layer utilities {
+  .novera-gradient {
+    background: linear-gradient(95deg, #4361ee 0%, #6c50e3 48%, #b254d2 100%);
+  }
+
+  .novera-gradient-soft {
+    background: linear-gradient(
+      135deg,
+      rgba(67, 97, 238, 0.08) 0%,
+      rgba(108, 80, 227, 0.07) 52%,
+      rgba(178, 84, 210, 0.09) 100%
+    );
+  }
+
+  .novera-text-gradient {
+    background: linear-gradient(95deg, #4361ee 0%, #6c50e3 48%, #b254d2 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .wa-wallpaper {
+    background-color: #f0eee9;
+    background-image:
+      radial-gradient(rgba(100, 116, 139, 0.075) 1px, transparent 1px),
+      radial-gradient(rgba(108, 80, 227, 0.04) 1px, transparent 1px);
+    background-size: 24px 24px;
+    background-position: 0 0, 12px 12px;
+  }
+
+  .logo-multiply {
+    mix-blend-mode: multiply;
+  }
+}

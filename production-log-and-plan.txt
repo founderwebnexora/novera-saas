@@ -1,0 +1,109 @@
+NOVERA BUSINESS SUITE — PRODUCTION LOG AND PLAN
+Last updated: 2026-12-23
+
+PROJECT SUMMARY
+- Product: multi-tenant WhatsApp Cloud API client onboarding and business inbox.
+- Frontend: Next.js App Router, React, TypeScript, Tailwind.
+- Auth and database: Supabase Auth + PostgreSQL with tenant RLS.
+- WhatsApp webhook: Next.js App Router Node runtime endpoint for Vercel; standalone Node HTTP listener remains a local development fallback. Tenant credentials are encrypted with AES-256-GCM.
+- Current priority: complete AI onboarding after WhatsApp setup, then finish catalog, template and calendar integrations.
+
+DONE
+- Replaced the single completion landing with mobile-first tenant routes: `/inbox` (default), `/catalogue`, `/leads`, `/bookings`, `/settings`, and `/analytics`. These views read tenant-scoped Supabase data; Meta connection moved to Settings and the previous seeded demo shell is not used.
+- Expanded the live Inbox with per-conversation AI/human mode, manual takeover, reply delivery states, customer summary and tags, the WhatsApp service-window countdown, private staff notes, and tenant-scoped tool-job activity.
+- Kept background-job payloads on the server while resolving conversation activity and added a membership/conversation check to the staff-note write endpoint; only the safe activity summary and saved note are returned to the browser.
+- Queried the live Supabase project: RLS is enabled on conversations, internal_notes and background_jobs; their authenticated policies use tenant membership for USING and WITH CHECK. Browser table grants match the screens' intended operations.
+- Added the Meta catalog API using each tenant's encrypted access token only on the server. Catalogue writes require an active workspace owner/admin; authenticated browser clients now have SELECT only on the product mirror, with tenant RLS still applied.
+- Applied and verified the Meta catalog mirror migration in Supabase: Meta product ID, product URL, quantity, multiple images, sync status, expanded Meta availability values, and a unique Meta product ID index.
+- Added direct Excel/CSV product import in Catalogue: browser parses `.xlsx`, `.xls`, `.csv`, and `.tsv` files, previews validated rows, and publishes up to 100 products per import through the tenant-authenticated server route. Meta product writes use each tenant's encrypted token on the server; existing SKUs update and new SKUs create catalog items. Per-row failures are reported and successful rows update the tenant mirror.
+- Moved the dashboard auth/onboarding shell into the shared Next root layout so route navigation preserves setup state. First-time completion now uses the existing persistent `walkthrough_completed` flag; normal page loads no longer retry a Meta mutation or reopen the credential form.
+- Added authenticated human text replies from the dashboard. Replies use the tenant's encrypted Meta token server-side, enforce the customer service window, save outgoing messages and Meta IDs, and apply delivery-status webhook updates.
+- Persisted signed Meta inbound messages into tenant-scoped contacts, conversations and messages using the tenant resolved from the verified webhook URL and Meta phone ID; WAMID conflict handling avoids duplicate message rows. Added an authenticated tenant-scoped inbox API and live-refresh dashboard view.
+- Added a real tenant onboarding dashboard shown only after webhook and Messaging Account subscription checks pass. It reports connection state and inbox limitations instead of entering the legacy seeded demo shell.
+- WhatsApp setup now reads saved status after login/reload, performs an authenticated server-side WABA subscription check, and advances to a completion screen only when callback verification and account event subscription both succeed.
+- Added an authenticated tenant-scoped WhatsApp status endpoint and UI polling so Meta callback verification is confirmed in Novera after the webhook challenge reaches the server; the setup screen now explains Development-mode delivery limits.
+- Fixed post-signup onboarding: successful workspace creation now immediately opens the WhatsApp/Meta credential form instead of leaving the owner on a stale workspace screen; subsequent sign-in resumes setup from tenant membership.
+- Removed the unauthenticated webhook event monitor and stopped buffering normalized webhook payloads in process memory; health output no longer reports a buffered event count.
+- Replaced stale VITE_ app/API settings in local .env with NEXT_PUBLIC_ names, removed duplicate unused VITE_SUPABASE_URL, and aligned .env.example; actual secret values were preserved and not displayed.
+- Frontend is Next.js App Router with Next.js dev/build/start scripts.
+- Added Supabase email/password sign-up and sign-in UI.
+- Added first-workspace creation and automatic owner membership using a database trigger.
+- Added Supabase project URL and publishable key to ignored local .env. The publishable key is public by design; no service-role key is in client code.
+- Verified browser auth reads only NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY; removed unused legacy anon-key placeholders.
+- Added tenant-scoped RLS to all 17 public tables. Browser roles have no grants on whatsapp_integrations; server service role is required for encrypted credential access.
+- Moved the RLS tenant lookup function to the private schema. Latest Supabase security check returned no findings.
+- Added a per-tenant WhatsApp setup endpoint. It authenticates the Supabase user, requires active owner/admin membership, verifies Meta token/app association and required WhatsApp permissions, checks the phone belongs to the Messaging Account, optionally verifies a catalog, encrypts credentials, then saves the integration.
+- Disabled legacy unauthenticated credential provision/verify endpoints.
+- Webhook endpoint loads a tenant's encrypted App Secret and verify token from Supabase; checks webhook signature, Messaging Account ID and Phone Number ID; accepts a callback challenge and updates integration health.
+- Meta setup UI labels Messaging Account ID (formerly WABA ID). Catalog ID is optional for first connection.
+- Generated a local TOKEN_ENCRYPTION_KEY in ignored .env. Keep it stable and copy it to deployment secrets; rotating it requires planned re-encryption.
+- Latest verification: npm run typecheck, npm run build, npm run server:check all passed.
+
+DEPLOYMENT READINESS CHECKS
+- Keep `SUPABASE_SECRET_KEY`, `TOKEN_ENCRYPTION_KEY`, Meta App Secrets and client access tokens in server-only environment secrets. Never use a `NEXT_PUBLIC_` name for them or commit their values.
+- Production needs a stable public HTTPS `WEBHOOK_PUBLIC_BASE_URL` and the webhook service deployed at that address.
+- Target webhook hostname is `https://novera-hooks.webnexora.com`; `.env.example` and README now use it. Production will serve the new Next.js webhook route on Vercel; attach the hostname to the Vercel project and set `WEBHOOK_PUBLIC_BASE_URL` in Vercel environment settings. Local `.env` remains on the temporary `trycloudflare.com` address until Vercel deployment and DNS are verified. The standalone Node server remains for local development only.
+- Keep the same `TOKEN_ENCRYPTION_KEY` across deployment restarts and backups. Rotating it requires planned re-encryption of stored tenant credentials.
+- Confirm Supabase Auth production Site URL, allowed redirect URLs, email confirmation, and SMTP/sender settings before public signup.
+- Confirm Meta app publishing and required permission approval before allowing production customer traffic; development mode only allows the test/app-role delivery Meta describes.
+- Client Meta App IDs, App Secrets, access tokens, verify tokens and tenant asset IDs must be entered only in that signed-in tenant's setup form. Do not put them in repo files, logs, screenshots or chat.
+
+FIRST CLIENT META SETUP — REQUIRED VALUES
+- Meta App ID.
+- Meta App Secret (server submitted, encrypted at rest).
+- Messaging Account ID (the current name for the identifier the API/schema historically call WABA ID). This account ID is still required by the present account-level phone check and webhook association; it is not a Tech Provider/partner ID.
+- Phone Number ID.
+- Permanent System User access token assigned to the correct app/account, with whatsapp_business_messaging and whatsapp_business_management.
+- A tenant-specific webhook verify token, at least 16 characters for the current encryption helper.
+- Meta Catalog ID is optional for initial WhatsApp connection; required later for catalog-backed product features.
+- The setup endpoint verifies the Meta token/app and phone/account relationship. The user must then set the returned HTTPS callback URL and verify token in Meta Developer Console → WhatsApp → Configuration and subscribe the app to messages. Meta must accept the GET challenge.
+- Supplied test IDs (not secrets): Messaging Account ID 1799349111331892; Phone Number ID 1447014168505580.
+- Access token and App Secret were not supplied to or stored by Codex.
+
+POST-DASHBOARD FEATURE PHASES
+- The primary workspace pages and navigation now use tenant-scoped Supabase records. Inbox updates on a five-second refresh loop; this is near-live polling, not a Supabase Realtime subscription.
+- WhatsApp onboarding is only a first-time gate. Later Meta health state belongs in Settings and does not block access to the workspace.
+- Inbox currently supports text replies during the WhatsApp service window. Approved template discovery, template variables, and template sending after the window closes still need implementation.
+- Catalogue can discover a catalog where Meta supports it, or accept a manual Catalog ID and verify direct access with the tenant's saved Meta token. It manually syncs Meta items into the tenant cache and pushes product create/edit/stock/delete operations back to Meta. External Meta-side edits require clicking Sync; webhook-driven automatic catalog updates and image enhancement/comparison remain future work.
+- Meta's WABA catalog-discovery edge returns error #10 for the current SMB account type. The Catalogue page now offers direct Catalog ID entry and confirms Meta access without calling that unsupported discovery edge. If the product catalog item edges also reject SMB, Meta must enable a compatible account/API path for direct product management.
+- Meta catalog product reads/writes require `catalog_management` and the system user must have access to the selected catalog. The current Meta app is still unpublished; external client use requires app publishing and Meta permission approval. WhatsApp onboarding itself remains the manual/basic flow and does not require Partner onboarding.
+- Leads currently displays stored pipeline stages, scores, qualification data, tags, summaries, and follow-up state. Editing stages/tags and generating AI lead summaries require workflow/API work.
+- Bookings currently displays tenant booking records. Calendar OAuth, event sync, and safe create/reschedule/cancel/staff assignment actions remain to be built.
+- Settings currently shows saved workspace preferences, connection management, calendar connection state, and AI readiness. Editable settings forms, team permissions/usage limits, and live Meta status refresh remain to be built.
+- Analytics currently shows counts and recorded AI cost. AI resolution rate, conversion attribution, and date-range reporting require AI and booking events first.
+- AI onboarding is the next phase: collect and review business knowledge, response boundaries, languages, lead qualification, handoff rules, timezone and hours, then test before enabling automation.
+- Before broad public rollout, add rate limits, request-size limits, CSRF/origin policy as appropriate, audit trail, retry queue and observability.
+
+CALENDAR PHASE — NOT CONNECTED
+- No Google Calendar OAuth flow, callback, API calls, token storage or live event synchronization exists yet. Existing booking engine and screens are prototype logic only.
+- After WhatsApp setup is verified, add tenant-owned Google Calendar OAuth using separate OAuth credentials and encrypted per-tenant refresh tokens.
+- Implement calendar selection, free/busy lookup, booking create/update/cancel, webhook/sync handling and tenant isolation.
+
+REDIS PHASE — NOT CONNECTED
+- REDIS_URL is blank and no Redis client is installed or used.
+- Redis is an optional shared service for multi-instance transient coordination: distributed conversation locks, background job queues, rate limiting and short-lived dedupe/cache state.
+- Redis is not a replacement for Supabase/Postgres and should not be the source of truth for tenant accounts, messages or credentials. For one instance and first Meta verification, it can wait; persist durable state in Supabase.
+
+ORDERED NEXT STEPS
+1. Begin AI onboarding: collect business facts, supported services/products, response boundaries, languages, qualification fields, handoff rules, timezone and business hours; let the client review before activating automation.
+2. Add an approved WhatsApp template registry and safe template send flow for conversations outside the 24-hour service window.
+3. Add public image upload/storage, image enhancement/comparison and Meta catalog update webhooks for automatic reconciliation; current catalogue sync, manual CRUD and spreadsheet import are server-mediated.
+4. Add Google Calendar OAuth and booking create/reschedule/cancel/staff assignment with tenant-owned encrypted credentials and sync status.
+5. Add editable workspace/team settings and usage limits; complete analytics from recorded AI, handoff and booking events.
+6. Add Supabase Realtime subscriptions when publication and tenant policy behavior are configured; retain polling as a fallback.
+7. Prepare public rollout with production Auth/SMTP, stable HTTPS webhook hosting, Meta app publication/permission review, operational monitoring, retries, rate limits and an independent tenant-isolation review.
+8. Add Redis only when shared cross-instance locks/queues/rate limits are needed.
+
+CHANGE LOG
+- 2026-12-23: Prepared the initial GitHub publication: initialized `main`, set the requested GitHub remote, strengthened ignores for all env variants/build/Vercel metadata, blanked the example Supabase project/key values, and scanned staged files for common secret patterns. Publishing is pending the initial commit and push.
+- 2026-12-23: Added the tenant-scoped Next.js webhook route for Vercel at `/api/webhooks/whatsapp/:tenantSlug`, retaining raw-body HMAC checks, encrypted per-tenant secrets, challenge verification, WABA subscription check, phone/WABA event scoping, Postgres WAMID deduplication and monotonic delivery status updates. Updated deployment guidance for Vercel custom domain. Vercel deployment/environment/DNS setup and Meta callback cutover remain pending; local `.env` was left on its working trial URL.
+- 2026-12-23: Added direct Excel/CSV catalogue import with review/preview and server-side batch publish (maximum 100 rows), using the official fixed SheetJS 0.20.3 tarball; production dependency audit reports zero vulnerabilities. TypeScript and Next production build pass. Product catalog ID remains separate from Meta App ID; the supplied 2060048847998807 value is the previously confirmed Meta App ID.
+- 2026-12-23: Added and applied the catalog mirror migration, server-only Meta sync and product CRUD API, catalog discovery plus manual-ID fallback, search/stock filters, and product create/edit/delete UI. Browser writes to the cache are revoked; typecheck, production build and webhook server checks pass. Live Meta product operations still depend on `catalog_management` permission and direct Meta access to the selected catalog.
+- 2026-12-23: Fixed WhatsApp setup reappearing between routes by sharing the auth shell in the root layout, preserving first-time completion, making status reads non-mutating, and using valid degraded health state; confirmed the live tenant is already marked complete. `npm run typecheck`, `npm run build`, and `npm run server:check` all pass.
+- 2026-12-23: Added Inbox profile, staff notes, AI/human takeover state, service-window countdown and tenant-scoped background-job activity; moved job payload filtering server-side and validated note writes against the tenant conversation. Live Supabase tenant policies were checked; typecheck, production build and webhook server checks pass.
+- 2026-12-22: Next.js frontend production build/typecheck/server checks passed.
+- 2026-12-22: Supabase initial schema + RLS, private RLS helper, tenant-owner signup trigger, and optional catalog migration applied.
+- 2026-12-22: Added email/password Supabase Auth flow; removed Google sign-in from the initial login screen per product direction.
+- 2026-12-22: Meta basic/manual onboarding labels and optional catalog behavior updated; build and server checks passed after the changes.
+- 2026-12-22: Migrated server key variable from legacy SUPABASE_SERVICE_ROLE_KEY to SUPABASE_SECRET_KEY; raw REST calls send the secret key only in `apikey`, never as a bearer token. No key value or database change was made.
+- 2026-12-22: Confirmed the configured local browser key is the Supabase publishable key; removed stale empty legacy anon-key env entries.
