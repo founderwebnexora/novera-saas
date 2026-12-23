@@ -42,7 +42,7 @@ DONE
 DEPLOYMENT READINESS CHECKS
 - Keep `SUPABASE_SECRET_KEY`, `TOKEN_ENCRYPTION_KEY`, Meta App Secrets and client access tokens in server-only environment secrets. Never use a `NEXT_PUBLIC_` name for them or commit their values.
 - Production needs a stable public HTTPS `WEBHOOK_PUBLIC_BASE_URL` and the webhook service deployed at that address.
-- Initial Vercel hostname for the full app and tenant webhooks is `https://novera.webnexora.com`; `.env.example` and README use it. Attach this hostname to the Vercel project and set `WEBHOOK_PUBLIC_BASE_URL` in Vercel environment settings. If desired after the trial, attach `novera-hooks.webnexora.com` to the same Vercel project, change the base URL and update each tenant's Meta callback. Local `.env` remains on the temporary `trycloudflare.com` address until Vercel deployment and DNS are verified. The standalone Node server remains for local development only.
+- Full app and all tenant webhooks use the single Vercel hostname `https://novera.webnexora.com`; `.env.example` and README use it. Attach this hostname to the Vercel project and set `WEBHOOK_PUBLIC_BASE_URL` in Vercel environment settings. Callback paths are `/api/webhooks/whatsapp/<tenant-slug>`. Local `.env` remains on the temporary `trycloudflare.com` address until Vercel deployment and DNS are verified. The standalone Node server remains for local development only.
 - Keep the same `TOKEN_ENCRYPTION_KEY` across deployment restarts and backups. Rotating it requires planned re-encryption of stored tenant credentials.
 - Confirm Supabase Auth production Site URL, allowed redirect URLs, email confirmation, and SMTP/sender settings before public signup.
 - Confirm Meta app publishing and required permission approval before allowing production customer traffic; development mode only allows the test/app-role delivery Meta describes.
@@ -95,7 +95,7 @@ ORDERED NEXT STEPS
 8. Add Redis only when shared cross-instance locks/queues/rate limits are needed.
 
 CHANGE LOG
-- 2026-12-23: Set the initial Vercel app and webhook origin to `novera.webnexora.com`. A separate `novera-hooks.webnexora.com` remains an optional later cutover; it can target the same Vercel project and route.
+- 2026-12-23: Confirmed the single-domain deployment: full app and tenant webhooks both use `novera.webnexora.com`; no dedicated hook hostname or domain guard is part of the plan. TypeScript and Next production build pass after the update.
 - 2026-12-23: Published the initial application to `https://github.com/founderwebnexora/novera-saas` on `main` (initial commit `7408110`); local `main` tracks `origin/main`, and `.env`/build outputs remain ignored.
 - 2026-12-23: Prepared GitHub publication by initializing `main`, setting the requested remote, strengthening ignores for all env variants/build/Vercel metadata, blanking example Supabase project/key values, and scanning staged files for common secret patterns.
 - 2026-12-23: Added the tenant-scoped Next.js webhook route for Vercel at `/api/webhooks/whatsapp/:tenantSlug`, retaining raw-body HMAC checks, encrypted per-tenant secrets, challenge verification, WABA subscription check, phone/WABA event scoping, Postgres WAMID deduplication and monotonic delivery status updates. Updated deployment guidance for Vercel custom domain. Vercel deployment/environment/DNS setup and Meta callback cutover remain pending; local `.env` was left on its working trial URL.
