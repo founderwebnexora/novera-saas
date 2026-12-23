@@ -95,6 +95,7 @@ ORDERED NEXT STEPS
 8. Add Redis only when shared cross-instance locks/queues/rate limits are needed.
 
 CHANGE LOG
+- 2026-12-23: Fixed Vercel webhook 404 `DNS_HOSTNAME_RESOLVED_PRIVATE`: the Next.js rewrite sent all `/api/*` requests to the local-only `http://localhost:3001` API server. The rewrite now runs in development only; production serves the app's Next.js API routes directly. Recheck the callback probe after redeploy, then retry Meta verification.
 - 2026-12-23: Confirmed the single-domain deployment: full app and tenant webhooks both use `novera.webnexora.com`; no dedicated hook hostname or domain guard is part of the plan. TypeScript and Next production build pass after the update.
 - 2026-12-23: Published the initial application to `https://github.com/founderwebnexora/novera-saas` on `main` (initial commit `7408110`); local `main` tracks `origin/main`, and `.env`/build outputs remain ignored.
 - 2026-12-23: Prepared GitHub publication by initializing `main`, setting the requested remote, strengthening ignores for all env variants/build/Vercel metadata, blanking example Supabase project/key values, and scanning staged files for common secret patterns.
