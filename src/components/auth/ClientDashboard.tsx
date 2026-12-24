@@ -131,13 +131,15 @@ export function ClientDashboard({ email, tenantId, page, onManageWhatsApp }: { e
   const title = NAV.find((item) => item.id === page)?.label ?? 'Inbox';
   return <div className="min-h-screen bg-slate-50 text-slate-900 md:flex">
     <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white p-4 md:flex md:flex-col">
-      <Link href="/inbox" className="px-3 py-4 text-lg font-extrabold tracking-tight text-indigo-700">NOVERA</Link>
+      <Link href="/inbox" aria-label="Novera home" className="flex h-16 items-center px-3 py-3">
+        <img src="/novera-wordmark.jpg" alt="Novera" className="h-10 w-40 object-contain object-left" />
+      </Link>
       <div className="mb-2 px-3 pt-6 text-[11px] font-bold uppercase tracking-wider text-slate-400">Workspace</div>
       <nav className="space-y-1">{NAV.map((item) => { const Icon = item.icon; return <Link key={item.id} href={item.href} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold ${page === item.id ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50'}`}><Icon className="h-4 w-4" />{item.label}</Link>; })}</nav>
       <div className="mt-auto border-t border-slate-100 px-3 pt-4 text-xs text-slate-500"><div className="truncate">{email}</div><button onClick={() => void supabase?.auth.signOut()} className="mt-2 font-semibold text-indigo-700">Sign out</button></div>
     </aside>
     <main className="min-w-0 flex-1 pb-20 md:pb-0">
-      <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur md:px-8"><Link href="/inbox" className="font-bold text-indigo-700 md:hidden">NOVERA</Link><h1 className="text-sm font-bold text-slate-800 md:text-base">{title}</h1><span className="hidden max-w-64 truncate text-xs text-slate-500 sm:block">{email}</span><button onClick={() => void supabase?.auth.signOut()} className="text-xs font-semibold text-indigo-700 md:hidden">Sign out</button></header>
+      <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur md:px-8"><Link href="/inbox" aria-label="Novera home" className="flex items-center md:hidden"><img src="/novera-wordmark.jpg" alt="Novera" className="h-8 w-28 object-contain object-left" /></Link><h1 className="text-sm font-bold text-slate-800 md:text-base">{title}</h1><span className="hidden max-w-64 truncate text-xs text-slate-500 sm:block">{email}</span><button onClick={() => void supabase?.auth.signOut()} className="text-xs font-semibold text-indigo-700 md:hidden">Sign out</button></header>
       <div className="mx-auto max-w-7xl p-4 md:p-8">
         {page === 'inbox' ? <>
           <div className="mb-5"><h2 className="text-2xl font-bold">Customer inbox</h2><p className="mt-1 text-sm text-slate-500">Incoming WhatsApp messages refresh automatically.</p></div>

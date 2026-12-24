@@ -71,9 +71,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             title="novera Business Suite"
           >
             <img
-              src="/novera-logo.jpg"
-              alt="novera"
-              className="h-9 w-auto object-contain logo-multiply transition-transform group-hover:scale-[1.02]"
+              src="/novera-wordmark.jpg"
+              alt="Novera"
+              className="h-10 w-40 object-contain object-left logo-multiply transition-transform group-hover:scale-[1.02]"
             />
           </button>
         </div>
