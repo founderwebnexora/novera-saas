@@ -16,5 +16,5 @@ const pageByPath: Record<string, DashboardPage> = {
 export function DashboardApp({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? '/';
   const page = pageByPath[pathname];
-  return page ? <AuthGate page={page} /> : children;
+  return page ? <AuthGate screen="workspace" page={page} /> : children;
 }

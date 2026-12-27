@@ -1,49 +1,72 @@
-# novera — WhatsApp AI Agent Business Suite
+# Novera AI
 
-Commercial multi-tenant WhatsApp AI Agent dashboard built with **Next.js App Router + React + TypeScript + Tailwind CSS + Recharts**, with tenant-scoped webhook Route Handlers for Vercel and a local Node webhook listener (`server/`) for development, backed by **Supabase PostgreSQL + RLS** (`supabase/schema.sql`).
+A Next.js App Router application for WhatsApp business teams. Supabase handles email authentication, tenant memberships and persistent queues. The public demo includes a scripted local chat. Real WhatsApp conversations require the backend setup below.
 
-## Requirements Coverage (A–J)
+## Run on a development machine
 
-- **A. Client Onboarding (`Onboarding`)**: Manual WhatsApp Cloud API credential setup (WABA ID, Phone Number ID, Meta Catalog ID, System-User Token encrypted at rest via AES-256-GCM in `server/crypto.ts`), server-side webhook verification (`server/metaWebhook.ts`), pre-activation permission checks, and an honest admin-assisted official Meta Coexistence onboarding flow.
-- **B. Advanced WhatsApp Inbox (`Inbox`)**: Three-panel desktop layout with Priority / Recent / General sorting, full filter suite, customer/AI/human/mobile-echo message differentiation, product cards, order/cart payloads, internal notes, template selector, CRM intelligence drawer, and distinct `lead_stage` vs `lead_priority`.
-- **C. AI/Human Collaboration Modes**: `autopilot`, `copilot` (approve/modify/reject drafts), and `human_only`, immediate takeover/return, `smb_message_echoes` mobile app echo recording & auto-handoff (testable live via **Sim Echo**), concurrency locks (`server/conversationLock.ts`), staff reassignment, and audit logs.
-- **D. Product Recommendation Experience (`Catalog`)**: Meta Commerce Catalog as sole source of truth, price/category/stock filtering, 1–10 items, Single/Multi-Product interactive messages defaulting to 1 interactive message (optional 2-message detailed mode), zero invented prices/discounts/stock.
-- **E. Lead Qualification (`Leads`)**: AI + tenant-defined rules, 0–100 score, distinct `lead_stage` vs `lead_priority`, explicit `Not provided` values for missing facts, manual overrides with full audit history.
-- **F. Booking Engine (`Bookings`)**: Unified architecture supporting Simple (1 shared Google Calendar) and Advanced (multi-staff, multi-calendar, buffers), availability revalidation & double-booking prevention (`server/bookingEngine.ts`).
-- **G. Multilingual Communication**: English (`en`), Hindi (`hi`), and Telugu (`te`) with automatic detection, preference memory, code-switching support, and approved Meta template translations outside the 24h service window.
-- **H. Usage & Cost Tracking (`Usage & Cost`)**: Billing deferred, metering active. Tracks AI provider/model/input/output/reasoning tokens & cost (Novera infra) separately from Meta direct-pay messaging categories (`service` free quota vs `service` billable vs `utility` vs `marketing`) and Cloudinary storage/transformations.
-- **I. Language, Timezone & Business Configuration (`Settings`)**: Languages, timezone, business hours, holidays, AI default mode & handoff rules, services & durations, staff schedules.
-- **J. Commercial SaaS Readiness (`Admin & Health`)**: Superadmin tenant switching with strict RLS isolation, Owner/Admin/Agent RBAC, immutable audit logs, integration health monitoring, background job retries, error monitoring, data retention & account deletion workflows.
+Use Node 22.18+ and npm. Copy `.env.example` to a private `.env` only if one does not already exist. Point browser and server Supabase settings at the same **staging** project. Populate only public values in NEXT_PUBLIC variables. Rebuild after changing them.
 
-## Commands
-
-```bash
-npm install
-npm run dev           # Start Next.js dashboard on http://localhost:3000 (rewrites /api -> :3001)
-npm run server        # Start WhatsApp Webhook & Integration API server on http://localhost:3001
-npm run typecheck     # TypeScript verification
-npm run build         # Next.js production build
-npm run start         # Start the production Next.js server
-npm run server:check  # Run server-side crypto, webhook, coexistence, lock, catalog & booking checks
+```sh
+npm ci
+npm run dev
 ```
 
-## Environment & WhatsApp Webhook Setup
+Open http://localhost:3000 for the site, /demo for the preview, /signup for onboarding and /hq for staff. Run a single Next server. The former standalone server/index.ts is historical and does not implement the current workflows. The server command is now an alias for development.
 
-1. Copy `.env.example` to `.env`. The browser needs only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Never put a Supabase secret key or Meta secret in a `NEXT_PUBLIC_` variable.
-2. Set the server-only `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (`sb_secret_...`), and `TOKEN_ENCRYPTION_KEY` (32-byte hex). Retrieve the secret key from Supabase Project Settings → API Keys and keep it only in your deployment secret store or local `.env`.
-3. Generate a strong `TOKEN_ENCRYPTION_KEY`:
-   ```bash
-   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-   ```
-4. Deploy the full Next.js app to Vercel and add `novera.webnexora.com` as its custom domain. Set server-only `WEBHOOK_PUBLIC_BASE_URL=https://novera.webnexora.com`; Meta callbacks use `/api/webhooks/whatsapp/<tenant-slug>` on the same deployment and domain. No separate webhook hostname, port-3001 process, or tunnel is needed in production. The standalone Node server remains available for local development.
-5. The initial account flow uses Supabase Auth email and password only. Configure email confirmation and SMTP in Supabase Auth before production use; add the app origin to Supabase Auth’s allowed redirect URLs.
-6. Each client enters their own Meta App ID, App Secret, webhook verify token, WABA ID, phone ID, catalog ID, and system-user access token. The server checks the token and required Graph permissions, encrypts credentials, and saves them to that tenant. The client then copies the returned callback URL and verify token into **Meta Developer Console → WhatsApp → Configuration** and subscribes to `messages`. Meta must accept the challenge before webhook readiness is active.
-7. Default Graph API version is `v25.0` and can be changed with `META_GRAPH_API_VERSION`.
-8. Check `GET http://localhost:3001/api/health`; it returns configuration flags only.
+## Verify
 
-## Current Tech Stack
+```sh
+npm run typecheck
+npm test
+npm run build
+npm start
+```
 
-- **Next.js 16** + **React 19** + **TypeScript 5.9**
-- **Tailwind CSS 3.4** + **Lucide React 1.95** + **Recharts 3.11**
-- **Node.js** webhook route (`src/app/api/webhooks/whatsapp/[tenantSlug]/route.ts`) with raw-body `X-Hub-Signature-256` verification and AES-256-GCM tenant-secret decryption; `server/index.ts` is the local development listener
-- **Supabase PostgreSQL** multi-tenant RLS schema (`supabase/schema.sql`)
+In another terminal, run `npm run test:http -- http://127.0.0.1:3000`. This checks rendered page responses and anonymous access denials. The database suite runs the current schema and platform migration in an isolated PostgreSQL engine with fictional accounts and mock Auth roles. It does not use the hosted project.
+
+## Prepare staging before cutover
+
+1. Back up the target and rehearse restore. On a fresh project run [schema.sql](supabase/schema.sql) once. This snapshot already includes the December 23 catalogue changes. On an existing pre-catalogue project apply [the historical catalogue migration](supabase/migrations/20261223110000_meta_catalog_two_way_sync.sql) only if those changes are missing. Never replay the base schema on an existing project.
+2. Apply [the platform migration](supabase/migrations/20261226193000_novera_platform.sql) once with a privileged SQL connection. The transaction replaces cross-table relationships and restricts browser writes. Resolve mismatched tenant links before retrying a failed migration. Coordinate this with the app cutover because the prototype used direct browser writes and the new APIs require the new schema.
+3. Set APP_PUBLIC_URL to the canonical origin. Allow the /workspaces and /reset-password callback URLs in Supabase Auth. Enable email verification and TOTP. Create the founder through Auth and independently verify the account. Run the following once in the trusted SQL console with the actual confirmed UUID. Verify exactly one row was inserted.
+
+```sql
+insert into public.platform_staff(user_id,email,roles)
+select id, lower(email), array['founder']::text[]
+from auth.users
+where id = '<verified-founder-uuid>'::uuid and email_confirmed_at is not null;
+```
+
+4. Sign in to /hq, enrol the authenticator and verify staff access with separate fictional sales, projects and management accounts. Only the founder grants staff roles. Customer team invitations are accepted in Workspaces by a verified matching email. They do not send an email.
+5. Set TOKEN_ENCRYPTION_KEY to 32 random bytes encoded as 64 hex characters. Preserve existing keys for existing integrations. Set WEBHOOK_PUBLIC_BASE_URL to the public HTTPS app origin. Connect a test number in Settings, then verify the tenant-specific /api/webhooks/whatsapp/:tenantSlug callback. Manual credentials belong in Settings. Optional Embedded Signup also requires a configured Meta provider app, login configuration and provider secret.
+6. The assistant is pinned to gpt-6-luna with reasoning disabled and no fallback. Configure OPENAI_API_KEY, per-million-token rates and a high-entropy CRON_SECRET. Keep ENABLE_AUTOPILOT false for the initial pilot. Configure a dedicated noncustomer test workspace for NOVERA_DEMO_TENANT and its digits-only NOVERA_DEMO_NUMBER. Without those values use the browser sample.
+7. Run `npm run worker` on a supervised Node host using the same CRON_SECRET and a trusted WORKER_ORIGIN. The loop calls POST /api/worker with a bearer token. Each call leases one due job. Review failed and uncertain sends with the provider before retrying. Stop the worker and pause the assistant from Settings if there is a delivery issue.
+8. Google Calendar is optional. Configure its client, secret and exact /api/integrations/google/callback URL. Choose a writable calendar from Settings. Novera checks for conflicts and pushes appointment changes to Google. Changes made in Google are not imported into Novera.
+9. Use a controlled test number and synthetic messages for the [release checklist](REWORK.md). Verify the HTTPS proxy replaces untrusted forwarding headers, limits request sizes and applies rate limits. Review logging, retention, support contacts, regional privacy terms, provider consent and incident response before collecting customer data.
+
+## Scope
+
+Self-Service uses a business preview. Assisted Setup uses an owner-authorized private WhatsApp test. Only the owner can approve activation. Copilot drafts require review. Autopilot requires a separate server flag and is disabled for clinics. Staff confirm bookings and orders. Text-only utility templates support positional body fields. Subscription records are maintained manually. The two displayed prices are provisional. No payment provider runs in this app.
+
+## Pilot controls
+
+- Use Settings or Inbox to pause automation across a business, set hours or mark a closure. Use Take over in a conversation for a timed or indefinite handoff. After expiry, test with a new inbound message. Review outstanding drafts before sending.
+- Keep WHATSAPP_VERIFIED_CATALOGS empty until Meta confirms that the catalog belongs to the connected WhatsApp business account. Each comma-separated entry uses tenantUUID:phoneNumberID:catalogID with no spaces. Verify the product feed and a test recipient before enabling native cards. Catalogue read access alone is insufficient.
+- Review the [assistant instructions](src/lib/novera-ai-instructions.ts) before activating each pilot. Use only public business facts in the assistant profile. The configured provider receives limited chat history and selected profile fields. Verify provider terms and permissions before processing real conversations.
+- Run npm test for offline checks. The optional paid command `node --env-file=.env --experimental-transform-types server/ai.test.mjs --live` uses fictional test cases and calls OpenAI directly. It does not send WhatsApp messages.
+
+## Demo and catalogue operations
+
+Use Node 24.14 or newer for the worker. ENABLE_BROWSER_DEMO=true adds a live GPT-6 Luna option to the public and sales samples. It requires NOVERA_DEMO_TENANT and OPENAI_API_KEY. The shared endpoint limits requests per IP and allows 30 browser AI requests per demo tenant per hour. The sample chat remains available without API spend. Keep all founder credentials private. Never share the founder login with a prospect.
+
+Run `npm run catalogue:sync` for one refresh. For local scheduling only, LOCAL_CATALOGUE_SCHEDULE=true makes the supervised worker refresh on startup and every six hours. Keep this unset when using Supabase Cron. The local targets are NOVERA_DEMO_TENANT and additional explicitly approved UUIDs in CATALOGUE_SYNC_TENANTS. The automatic job upserts without deleting. Use manual sync for removal reconciliation. AI lookup excludes products older than 24 hours.
+
+ENABLE_WHATSAPP_DEMO is separate. Keep it false until the new webhook and worker run against the same database and the matching demo number is verified. Enable on a controlled pilot first. A demo workspace is reserved for demos. Only session-bound test messages are eligible for its WhatsApp replies. This flag is independent of ordinary business autopilot.
+
+## Hosted catalogue schedule
+
+Apply the scheduled refresh and network restriction migrations once on a dedicated Novera database. Check the HTTPS destination in private.dispatch_catalogues before enabling a job. Register each approved workspace UUID in private.catalogue_schedule with enabled true. Schedule the SQL command below through Supabase Cron using the postgres role. The job dispatches one short-lived ticket per workspace. Only the app server can redeem it, once. A missing or expired ticket returns 401. Watch net._http_response for the request_id from private.catalogue_schedule. A completed sync returns 200. No WhatsApp messages are sent. Disable a workspace by setting enabled false.
+
+```sql
+select cron.schedule('novera-catalogues', '17 */6 * * *', 'select private.dispatch_catalogues()');
+```

@@ -1,4 +1,4 @@
-﻿import type {
+import type {
   AiUsageRow,
   AuditLogEntry,
   BackgroundJob,
@@ -626,7 +626,7 @@ export const SEED_CONVERSATIONS: Conversation[] = [
       id: 'dr-1',
       language: 'en',
       text: 'Hi Zoya! Each Nikah & Wedding Gift Duo is listed at ₹7,900 in our catalog (₹1,97,500 for 25 boxes before any bespoke calligraphy quote). Because you are ordering 25 sets, I have looped in Ananya to confirm custom box options and delivery timing at tomorrow’s 2:00 PM consultation. Which city should we plan delivery for?',
-      model: 'gpt-4.1-mini',
+      model: 'gpt-6-luna',
       confidence: 0.94,
       reasoning: 'Used exact Meta Catalog price (₹7,900 × 25 = ₹1,97,500). Avoided inventing any bulk discount. Asked for missing delivery city.',
       estimatedCostUsd: 0.0018,
@@ -670,7 +670,7 @@ export const SEED_CONVERSATIONS: Conversation[] = [
         deliveryStatus: 'read',
         pricingCategory: 'service',
         isBillable: false,
-        aiModel: 'gpt-4.1-mini',
+        aiModel: 'gpt-6-luna',
         tokenCount: 642,
         estimatedCostUsd: 0.0014,
       },
@@ -1040,7 +1040,7 @@ export const SEED_CONVERSATIONS: Conversation[] = [
         deliveryStatus: 'delivered',
         pricingCategory: 'utility',
         isBillable: true,
-        aiModel: 'gpt-4.1-mini',
+        aiModel: 'gpt-6-luna',
         tokenCount: 194,
         estimatedCostUsd: 0.0003,
       },
@@ -1188,7 +1188,7 @@ export const SEED_AI_USAGE_ROWS: AiUsageRow[] = [
   {
     id: 'ai-1',
     provider: 'OpenAI',
-    model: 'gpt-4.1-mini',
+    model: 'gpt-6-luna',
     calls: 1_840,
     inputTokens: 1_120_000,
     outputTokens: 286_000,

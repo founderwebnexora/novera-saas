@@ -1,0 +1,313 @@
+import { database, read, type DB } from '../../../lib/backend.ts';
+import { productPayload, safeText } from '../../../lib/novera-ai-instructions.ts';
+import { scenario, demoProfile, capabilities, type Profile } from '../../../lib/business.ts';
+import { answer } from '../../../lib/assistant.ts';
+import { decryptTenantToken } from '../../../../server/crypto.ts';
+export const maxDuration = 60;
+
+async function processReply(db: DB, j: any) {
+  const t = j.tenant_id,
+    c = j.conversation_id;
+  const [thread, a, history, integration] = await Promise.all([
+    read(
+      db
+        .from('conversations')
+        .select('mode,needs_response,service_window_expires_at,contacts(wa_id),tenants(status)')
+        .eq('tenant_id', t)
+        .eq('id', c)
+        .single(),
+    ),
+    read(db.from('assistants').select('*').eq('tenant_id', t).maybeSingle()),
+    read(
+      db
+        .from('messages')
+        .select('id,body,sender_type,is_test,metadata,delivery_status')
+        .eq('tenant_id', t)
+        .eq('conversation_id', c)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(8),
+    ),
+    read(
+      db
+        .from('whatsapp_integrations')
+        .select(
+          'phone_number_id,meta_catalog_id,encrypted_access_token,token_iv,token_auth_tag,token_key_version',
+        )
+        .eq('tenant_id', t)
+        .eq('webhook_subscribed', true)
+        .eq('health_status', 'healthy')
+        .maybeSingle(),
+    ),
+  ]);
+  if (
+    !integration ||
+    thread.mode === 'human_only' ||
+    !thread.needs_response ||
+    !(Date.parse(thread.service_window_expires_at) > Date.now()) ||
+    history[0]?.id !== j.message_id ||
+    !['active', 'onboarding'].includes((thread.tenants as any).status)
+  )
+    return;
+  const sender = (thread.contacts as any)?.wa_id;
+  if (!sender) return;
+  const demo = t === process.env.NOVERA_DEMO_TENANT;
+  const test = a?.deployment === 'test';
+  const mode = () => read(db.rpc('reply_mode', { workspace: t, thread: c, queued: j.created_at }));
+  const available = await mode();
+  if (!available || available === 'paused') return;
+  let reply = '';
+  let items: string[] = [];
+  let full = false;
+  const catalog = integration.meta_catalog_id || '';
+  const cardsEnabled =
+    !!catalog &&
+    process.env.WHATSAPP_VERIFIED_CATALOGS?.split(',').includes(
+      [t, integration.phone_number_id, catalog].join(':'),
+    );
+  if (demo) {
+    if (process.env.ENABLE_WHATSAPP_DEMO !== 'true' || !j.payload.demo || !history[0].is_test) return;
+    const session = await read(
+      db
+        .from('demo_sessions')
+        .select('*')
+        .eq('id', j.payload.demo)
+        .eq('sender', sender)
+        .gt('expires_at', new Date().toISOString())
+        .maybeSingle(),
+    );
+    if (!session) return;
+    const [, name] = scenario(session.industry);
+    if (history[0].body?.startsWith('Start Novera demo '))
+      reply =
+        'Demo · ' +
+        (session.business || name) +
+        ' simulation. Ask about our hours or prices. No real bookings or orders will be made.';
+    else {
+      const sample = demoProfile(session.industry, session.language, session.business);
+      const turns = await read(db.from('background_jobs').select('message_id')
+        .eq('tenant_id', t).eq('conversation_id', c).eq('payload->>demo', session.id)
+        .in('message_id', history.map(m => m.id)));
+      const ids = new Set(turns.map(row => row.message_id));
+      const messages = history.filter(m => m.is_test && m.body && (
+        (m.sender_type === 'customer' && ids.has(m.id) && !m.body.startsWith('Start Novera demo ')) ||
+        (m.sender_type === 'ai' && ids.has(m.metadata?.reply_to) && m.delivery_status !== 'failed' &&
+          m.delivery_status !== 'queued' && !m.body.startsWith('Demo · '))
+      )).reverse().map(m => m.sender_type + ': ' + m.body);
+      if (!ids.has(j.message_id) || !messages.length) return;
+      const demoResponse = await answer(db, t, sample, messages, true);
+      reply = demoResponse.handoff
+        ? 'A staff member would take over here. This session is a simulation.'
+        : demoResponse.reply;
+    }
+  } else {
+    if (
+      test !== history[0].is_test ||
+      !a ||
+      a.deployment === 'off' ||
+      (test ? a.tester !== sender || !(Date.parse(a.test_until) > Date.now()) : a.approved !== a.revision)
+    )
+      return;
+    const settings: Profile = test ? a.draft : a.published;
+    const goals = settings.goals.filter(
+      (g) =>
+        !a.disabled_goals?.includes(g) &&
+        !(available === 'limited' && [capabilities[3], capabilities[4]].includes(g)),
+    );
+    const question = history[0].body || '';
+    if (available === 'closed' && (!a.closure_note || !safeText(a.closure_note) || test)) return;
+    if (!goals.length && available !== 'closed') return;
+    full = Boolean(
+      !test &&
+      available !== 'closed' &&
+      catalog &&
+      cardsEnabled &&
+      goals.includes(capabilities[2]) &&
+      /^(?:please )?(?:(?:show|send|share)(?: me)? )?(?:(?:the|your|full|product) )*catalog(?:ue)?[.!? ]*$/i.test(
+        question,
+      ),
+    );
+    const result =
+      available === 'closed' || full
+        ? { reply: full ? 'Browse our catalogue.' : a.closure_note, products: [], handoff: false }
+        : await answer(
+            db,
+            t,
+            { ...settings, goals },
+            test
+              ? [question]
+              : history
+                  .filter((m) => !m.is_test && m.body && ['customer', 'human', 'ai'].includes(m.sender_type))
+                  .reverse()
+                  .map((m) => m.sender_type + ': ' + m.body),
+            test,
+            catalog,
+          );
+    if ((await mode()) !== available) return;
+    items = result.products;
+    if (result.handoff && !test) {
+      await read(db.from('conversations').update({ mode: 'human_only' }).eq('tenant_id', t).eq('id', c));
+      await read(
+        db.from('audit_logs').insert({
+          tenant_id: t,
+          actor: 'assistant',
+          action: 'handoff',
+          entity_type: 'conversation',
+          entity_id: c,
+        }),
+      );
+      return;
+    }
+    reply = result.handoff ? 'Test handoff. A real request would go to staff.' : result.reply;
+    if (
+      !test &&
+      (available === 'drafts' ||
+        a.deployment === 'copilot' ||
+        thread.mode === 'copilot' ||
+        process.env.ENABLE_AUTOPILOT !== 'true' ||
+        a.published?.industry === 'Clinic' ||
+        a.draft.industry === 'Clinic')
+    ) {
+      await read(
+        db
+          .from('ai_suggestions')
+          .upsert(
+            {
+              body: full ? 'Which products would you like to see?' : reply,
+              tenant_id: t,
+              conversation_id: c,
+              message_id: j.message_id,
+              revision: a.revision,
+            },
+            { onConflict: 'message_id', ignoreDuplicates: true },
+          ),
+      );
+      return;
+    }
+  }
+  if (available === 'drafts' || (await mode()) !== available) return;
+  if (items.length || full) {
+    const current = await read(
+      db
+        .from('whatsapp_integrations')
+        .select('meta_catalog_id,phone_number_id')
+        .eq('tenant_id', t)
+        .eq('health_status', 'healthy')
+        .single(),
+    );
+    if (current.meta_catalog_id !== catalog || current.phone_number_id !== integration.phone_number_id)
+      return;
+    if (items.length) {
+      const verified = await read(
+        db
+          .from('meta_catalog_cache')
+          .select('retailer_id')
+          .eq('tenant_id', t)
+          .eq('meta_catalog_id', catalog)
+          .eq('last_sync_status', 'synced')
+          .gt('meta_synced_at', new Date(Date.now() - 86400000).toISOString())
+          .eq('availability', 'in stock')
+          .or('inventory.is.null,inventory.gt.0')
+          .in('retailer_id', items),
+      );
+      if (items.some((x) => !verified.some((v) => v.retailer_id === x))) return;
+    }
+  }
+  const token = decryptTenantToken({
+    ciphertext: integration.encrypted_access_token,
+    iv: integration.token_iv,
+    authTag: integration.token_auth_tag,
+    keyVersion: integration.token_key_version,
+  });
+  // Reserve once before a network call. An ambiguous send is reconciled manually, never replayed.
+  const mid = await read(
+    db.rpc('reserve_reply', { job: j.id, token: j.lease, version: a?.revision || 0, answer: reply }),
+  );
+  if (!mid) return;
+  const response = await fetch(
+    'https://graph.facebook.com/' +
+      (process.env.META_GRAPH_API_VERSION || 'v25.0') +
+      '/' +
+      integration.phone_number_id +
+      '/messages',
+    {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: sender,
+        ...(full
+          ? {
+              type: 'interactive',
+              interactive: {
+                type: 'catalog_message',
+                body: { text: reply },
+                action: { name: 'catalog_message' },
+              },
+            }
+          : productPayload(cardsEnabled ? catalog : '', items, reply)),
+      }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(12000),
+    },
+  ).catch(() => null);
+  const result = await response?.json().catch(() => null);
+  const wamid = result?.messages?.[0]?.id;
+  if (!response?.ok || !wamid) {
+    await read(db.from('messages').update({ delivery_status: 'failed' }).eq('tenant_id', t).eq('id', mid));
+    throw Error('delivery');
+  }
+  await read(db.from('messages').update({ delivery_status: 'sent', wamid }).eq('tenant_id', t).eq('id', mid));
+  await read(
+    db
+      .from('conversations')
+      .update({
+        last_message_preview: reply.slice(0, 240),
+        last_message_at: new Date(),
+        needs_response: false,
+      })
+      .eq('tenant_id', t)
+      .eq('id', c)
+      .neq('mode', 'human_only')
+      .lt('last_message_at', j.updated_at),
+  );
+  if (test && !demo)
+    await read(
+      db
+        .from('assistants')
+        .update({ tested: a.revision })
+        .eq('tenant_id', t)
+        .eq('revision', a.revision)
+        .eq('deployment', 'test'),
+    );
+}
+export async function POST(req: Request) {
+  if (!process.env.CRON_SECRET || req.headers.get('authorization') !== 'Bearer ' + process.env.CRON_SECRET)
+    return new Response(null, { status: 401 });
+  const db = database();
+  const job = (await read(db.rpc('claim_reply')))[0];
+  if (!job) return Response.json({ processed: 0 });
+  let status = 'succeeded';
+  try {
+    await processReply(db, job);
+  } catch (e) {
+    status =
+      job.attempts >= job.max_attempts || (e instanceof Error && e.message === 'delivery')
+        ? 'failed'
+        : 'retrying';
+  }
+  await read(
+    db
+      .from('background_jobs')
+      .update({
+        status,
+        updated_at: new Date(),
+        next_retry_at: new Date(Date.now() + Math.min(600, 5 * 2 ** job.attempts) * 1000),
+        last_error: status === 'succeeded' ? null : 'Generation or delivery requires review',
+      })
+      .eq('id', job.id)
+      .eq('lease', job.lease),
+  );
+  return Response.json({ processed: 1, status });
+}
+export const GET = POST;

@@ -1,5 +1,4 @@
-import { redirect } from 'next/navigation';
-
-export default function HomePage() {
-  redirect('/inbox');
+import { Site } from '../components/Site';
+export default function Home() {
+  return <Site page="home" />;
 }

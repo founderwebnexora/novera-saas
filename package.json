@@ -5,13 +5,19 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "server": "node --experimental-strip-types server/index.ts",
+    "server": "next dev",
+    "catalogue:sync": "node --env-file-if-exists=.env --experimental-strip-types server/catalogue-worker.mjs",
+    "worker": "node --experimental-strip-types --env-file-if-exists=.env server/worker.mjs",
+    "test": "npm run server:check && node server/platform.test.mjs && node --experimental-strip-types server/catalogue.test.mjs && node --experimental-strip-types server/ai.test.mjs && node --experimental-transform-types server/access.test.mjs && node --experimental-transform-types server/worker.test.mjs",
+    "test:http": "node server/http.test.mjs",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "server:check": "node --experimental-strip-types server/verify.ts"
   },
   "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.0",
+    "@fontsource/instrument-serif": "^6.0.0",
     "@supabase/supabase-js": "^2.121.0",
     "lucide-react": "^1.95.0",
     "next": "^16.5.3",
@@ -21,11 +27,13 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^22.10.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
+    "prettier": "^3.10.3",
     "tailwindcss": "^3.4.19",
     "typescript": "^5.9.3"
   }

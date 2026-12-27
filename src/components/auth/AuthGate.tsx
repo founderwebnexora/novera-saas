@@ -1,91 +1,625 @@
 'use client';
-
-import { FormEvent, ReactNode, useEffect, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
+import { useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Building2,
+  Store,
+  Stethoscope,
+  Scissors,
+  ShoppingBag,
+  Utensils,
+  BriefcaseBusiness,
+  GraduationCap,
+  Home,
+  Shapes,
+} from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { Logo, Chat } from '../Site';
+import { api, issue } from '../../lib/api';
+import { industries, capabilities, profile, type Profile, scenario, validProfile } from '../../lib/business';
+import { ClientDashboard } from './ClientDashboard';
 import { WhatsAppSetup } from './WhatsAppSetup';
-
-export type DashboardPage = 'inbox' | 'catalogue' | 'leads' | 'bookings' | 'settings' | 'analytics';
-
-export function AuthGate({ page = 'inbox' }: { page?: DashboardPage }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [mode, setMode] = useState<'signin' | 'signup'>('signup');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [workspace, setWorkspace] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
-
-  useEffect(() => {
-    if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
-    return () => data.subscription.unsubscribe();
-  }, []);
-
-  async function submitAuth(event: FormEvent) {
-    event.preventDefault();
-    if (!supabase) return setNotice('Authentication is not configured. Set the public Supabase URL and publishable key in .env.');
-    setBusy(true); setNotice('');
-    const result = mode === 'signup'
-      ? await supabase.auth.signUp({ email, password })
-      : await supabase.auth.signInWithPassword({ email, password });
-    setBusy(false);
-    if (result.error) return setNotice(result.error.message);
-    if (mode === 'signup' && !result.data.session) setNotice('Check your email to confirm your account, then sign in.');
+import { HQ } from '../HQ';
+export type DashboardPage = 'inbox' | 'catalogue' | 'leads' | 'bookings' | 'analytics' | 'settings';
+const labels: Record<string, string> = {
+  login: 'Welcome back',
+  signup: 'Create your account',
+  'forgot-password': 'Find your account',
+  'reset-password': 'Choose a new password',
+  verify: 'Check your inbox',
+  hq: 'Staff sign in',
+};
+const signOut = async () => {
+  await supabase?.auth.signOut();
+  location.assign('/login');
+};
+function Credentials({ screen }: { screen: string }) {
+  const [msg, set] = useState(''),
+    [busy, wait] = useState(false);
+  const signup = screen === 'signup',
+    reset = screen === 'reset-password',
+    forgot = screen === 'forgot-password',
+    staff = screen === 'hq';
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase) return set('Authentication is not configured.');
+    wait(true);
+    set('');
+    const f = new FormData(e.currentTarget),
+      email = String(f.get('email')).trim(),
+      password = String(f.get('password'));
+    try {
+      const result = signup
+        ? await supabase.auth.signUp({
+            email,
+            password,
+            options: {
+              emailRedirectTo: location.origin + '/workspaces',
+              data: { full_name: String(f.get('name')).trim() },
+            },
+          })
+        : forgot
+          ? await supabase.auth.resetPasswordForEmail(email, {
+              redirectTo: location.origin + '/reset-password',
+            })
+          : reset
+            ? await supabase.auth.updateUser({ password })
+            : await supabase.auth.signInWithPassword({ email, password });
+      if (result.error) throw result.error;
+      if (forgot) {
+        set('If an account exists, we’ve sent a reset link.');
+        return;
+      }
+      if (signup && !('session' in result.data && result.data.session)) {
+        location.assign('/verify');
+        return;
+      }
+      location.assign(staff ? '/hq/overview' : '/workspaces');
+    } catch (err) {
+      set(issue(err));
+    } finally {
+      wait(false);
+    }
   }
-
-  async function createWorkspace(event: FormEvent): Promise<string | null> {
-    event.preventDefault();
-    if (!supabase || !session?.user) return null;
-    setBusy(true); setNotice('');
-    const slug = workspace.trim().toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
-    const { data, error } = await supabase.from('tenants').insert({ name: workspace.trim(), slug: `${slug}-${session.user.id.slice(0, 6)}`, created_by: session.user.id, status: 'onboarding' }).select('id').single();
-    setBusy(false);
-    if (error) { setNotice(error.message); return null; }
-    return data.id;
-  }
-
-  if (!supabase) return <AuthLayout notice="Authentication is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in .env." />;
-  if (session) return <WorkspaceGate session={session} page={page} workspace={workspace} setWorkspace={setWorkspace} busy={busy} notice={notice} createWorkspace={createWorkspace} />;
-
-  return <AuthLayout>
-    <h1 className="text-2xl font-bold text-slate-900">{mode === 'signup' ? 'Create your Novera account' : 'Welcome back'}</h1>
-    <p className="mt-2 text-sm text-slate-600">Sign in to set up your business workspace.</p>
-    <form onSubmit={submitAuth} className="mt-6 space-y-3">
-      <input type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" className="w-full rounded-xl border px-3 py-3 text-sm" />
-      <input type="password" required minLength={8} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Password (at least 8 characters)" className="w-full rounded-xl border px-3 py-3 text-sm" />
-      <button disabled={busy} className="w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Working…' : mode === 'signup' ? 'Sign up with email' : 'Sign in'}</button>
-    </form>
-    <button onClick={() => { setMode(mode === 'signup' ? 'signin' : 'signup'); setNotice(''); }} className="mt-4 text-sm text-indigo-700">{mode === 'signup' ? 'Already have an account? Sign in' : 'New to Novera? Create an account'}</button>
-    {notice && <p role="status" className="mt-4 text-sm text-amber-800">{notice}</p>}
-  </AuthLayout>;
+  return (
+    <main className="identity">
+      <aside>
+        <Logo />
+        <div>
+          <div className="kicker">{staff ? 'Novera HQ' : 'Novera for business'}</div>
+          <div className="display">
+            {staff ? 'One team.' : 'Your business,'}
+            <br />
+            <em>{staff ? 'One workspace.' : 'always available.'}</em>
+          </div>
+        </div>
+        <Link href={staff ? '/login' : '/demo'}>{staff ? 'Customer sign in' : 'Explore a demo'} ↗</Link>
+      </aside>
+      <section>
+        <form className="stack" onSubmit={submit}>
+          <div className="mobileLogo">
+            <Logo />
+          </div>
+          <h1>{labels[screen]}</h1>
+          {screen === 'verify' ? (
+            <p>Follow the verification link in your email to access your workspace.</p>
+          ) : (
+            <>
+              <p className="muted">
+                {signup
+                  ? 'Start with your business. Connect WhatsApp when you’re ready.'
+                  : forgot
+                    ? 'Enter the email linked to your account.'
+                    : staff
+                      ? 'Access is by invitation only.'
+                      : 'Access your Novera workspace.'}
+              </p>
+              {signup && (
+                <label>
+                  Full name
+                  <input name="name" required autoComplete="name" maxLength={100} />
+                </label>
+              )}
+              {!reset && (
+                <label>
+                  Email address
+                  <input
+                    type="email"
+                    name="email"
+                    required
+                    autoComplete="email"
+                    placeholder="you@company.com"
+                  />
+                </label>
+              )}
+              {!forgot && (
+                <label>
+                  Password
+                  <input
+                    type="password"
+                    name="password"
+                    minLength={signup || reset ? 8 : 1}
+                    required
+                    autoComplete={signup || reset ? 'new-password' : 'current-password'}
+                    placeholder={signup ? 'At least 8 characters' : 'Your password'}
+                  />
+                </label>
+              )}
+              {!signup && !forgot && !reset && (
+                <Link className="link" href="/forgot-password">
+                  Forgot password?
+                </Link>
+              )}
+              <button className="btn" disabled={busy}>
+                {busy
+                  ? 'Please wait…'
+                  : signup
+                    ? 'Create account'
+                    : forgot
+                      ? 'Send recovery link'
+                      : reset
+                        ? 'Save password'
+                        : 'Sign in'}
+                <ArrowRight size={17} />
+              </button>
+            </>
+          )}
+          {msg && <p role="alert">{msg}</p>}
+          {!staff && (
+            <Link className="link" href={screen === 'login' ? '/signup' : '/login'}>
+              {screen === 'login' ? 'New to Novera? Create an account' : 'Back to sign in'}
+            </Link>
+          )}
+        </form>
+      </section>
+    </main>
+  );
 }
-
-function WorkspaceGate({ session, page, workspace, setWorkspace, busy, notice, createWorkspace }: { session: Session; page: DashboardPage; workspace: string; setWorkspace: (value: string) => void; busy: boolean; notice: string; createWorkspace: (event: FormEvent) => Promise<string | null> }) {
-  const [tenantId, setTenantId] = useState<string | null>(null);
-  const [checked, setChecked] = useState(false);
+export function AuthGate({
+  screen,
+  page = 'inbox',
+  section,
+}: {
+  screen: string;
+  page?: DashboardPage;
+  section?: string;
+}) {
+  const [email, identify] = useState<string | null>(null),
+    [members, list] = useState<any[]>([]),
+    [state, load] = useState<any>(),
+    [error, setError] = useState(''),
+    [create, start] = useState(false),
+    [connect, toggle] = useState(false),
+    [pending, invites] = useState<any[]>([]);
+  const [team, offers] = useState<any[]>([]);
+  const router = useRouter();
+  const publicPage = !!labels[screen] && screen !== 'hq';
   useEffect(() => {
-    supabase?.from('tenant_memberships').select('tenant_id').eq('user_id', session.user.id).eq('active', true).limit(1).then(({ data, error }) => { setTenantId(!error ? data?.[0]?.tenant_id ?? null : null); setChecked(true); });
-  }, [session.user.id]);
-  async function handleCreateWorkspace(event: FormEvent) {
-    const createdTenantId = await createWorkspace(event);
-    if (createdTenantId) setTenantId(createdTenantId);
-  }
-  if (!checked) return <AuthLayout notice="Loading your workspace…" />;
-  if (tenantId) return <WhatsAppSetup tenantId={tenantId} email={session.user.email ?? ''} page={page} />;
-  return <AuthLayout>
-    <h1 className="text-2xl font-bold text-slate-900">Create your business workspace</h1>
-    <p className="mt-2 text-sm text-slate-600">Signed in as {session.user.email}. Your workspace will be isolated from other clients.</p>
-    <form onSubmit={handleCreateWorkspace} className="mt-6 space-y-3">
-      <input required minLength={2} value={workspace} onChange={e => setWorkspace(e.target.value)} placeholder="Business name" className="w-full rounded-xl border px-3 py-3 text-sm" />
-      <button disabled={busy} className="w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Creating…' : 'Create workspace'}</button>
-    </form>
-    <button onClick={() => void supabase?.auth.signOut()} className="mt-4 text-sm text-slate-500">Sign out</button>
-    {notice && <p role="status" className="mt-4 text-sm text-amber-800">{notice}</p>}
-  </AuthLayout>;
+    if (publicPage) return;
+    if (!supabase) {
+      setError('Authentication is not configured.');
+      return;
+    }
+    let active = true;
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') location.assign('/login');
+    });
+    async function init() {
+      const { data } = await supabase!.auth.getSession();
+      if (!active) return;
+      if (!data.session) {
+        if (screen === 'hq') identify('');
+        else router.replace('/login');
+        return;
+      }
+      identify(data.session.user.email || '');
+      if (screen === 'hq') return;
+      const r = await api('workspace', { action: 'list' });
+      if (!active) return;
+      list(r.memberships);
+      invites(r.pending);
+      offers(r.invitations);
+      if (r.invitations.length && screen === 'workspaces' && !location.search.includes('new')) {
+        load({ select: true });
+        return;
+      }
+      const requested = new URLSearchParams(location.search).get('workspace');
+      const match =
+        r.memberships.find((m: any) => m.tenant_id === (requested || sessionStorage.getItem('workspace'))) ||
+        (r.memberships.length === 1 ? r.memberships[0] : null);
+      if (!r.memberships.length || new URLSearchParams(location.search).has('new')) {
+        start(true);
+        return;
+      }
+      if (
+        !match ||
+        (screen === 'workspaces' &&
+          (r.memberships.length > 1 || location.search.includes('switch') || r.pending.length))
+      ) {
+        load({ select: true });
+        return;
+      }
+      const tenantId = match.tenant_id;
+      sessionStorage.setItem('workspace', tenantId);
+      const setup = await api('workspace', { action: 'load', tenantId });
+      if (!active) return;
+      if (screen === 'workspaces') {
+        router.replace(setup.assistant && !setup.assistant.finished ? '/onboarding' : '/app/inbox');
+        return;
+      }
+      load({ ...setup, tenantId, business: match.tenants });
+    }
+    init().catch((e) => setError(issue(e)));
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [screen, publicPage, router]);
+  if (publicPage) return <Credentials screen={screen} />;
+  if (error)
+    return (
+      <main className="centered">
+        <div className="sheet stack">
+          <Logo />
+          <p role="alert">{error}</p>
+          <Link className="link" href="/workspaces?switch">
+            Switch workspace
+          </Link>
+          <button onClick={signOut}>Sign out</button>
+        </div>
+      </main>
+    );
+  if (screen === 'hq' && email !== null)
+    return email ? <HQ section={section || 'overview'} email={email} /> : <Credentials screen="hq" />;
+  if (create || state?.select)
+    return (
+      <div className="workspaceBg">
+        <header className="wrap flexline">
+          <Logo />
+          <button className="link" onClick={signOut}>
+            Sign out
+          </button>
+        </header>
+        {create ? (
+          <Wizard initialName={pending[0]?.company} />
+        ) : (
+          <main className="sheet stack chooser">
+            <h1>Choose a workspace</h1>
+            {team.map((i) => (
+              <button
+                className="choice"
+                key={i.id}
+                onClick={() =>
+                  api('workspace', { action: 'accept', id: i.id })
+                    .then((r) => location.assign('/app/inbox?workspace=' + r.tenant))
+                    .catch((e) => setError(issue(e)))
+                }
+              >
+                Join {i.tenants.name} as {i.role} →
+              </button>
+            ))}
+            {members.map((m) => (
+              <Link
+                key={m.tenant_id}
+                className="choice flexline"
+                href={'/app/inbox?workspace=' + m.tenant_id}
+              >
+                <Building2 />
+                {m.tenants.name}
+                <small>{m.role}</small>
+                <ChevronRight />
+              </Link>
+            ))}
+            {pending.map((p) => (
+              <p key={p.id}>Setup invitation for {p.company}. Create the workspace to continue.</p>
+            ))}
+            <button className="btn" onClick={() => start(true)}>
+              Create a workspace
+            </button>
+          </main>
+        )}
+      </div>
+    );
+  if (!state || email === null)
+    return (
+      <main className="centered" role="status">
+        Opening Novera…
+      </main>
+    );
+  if (connect)
+    return (
+      <WhatsAppSetup tenantId={state.tenantId} email={email} page={page} onClose={() => location.reload()} />
+    );
+  if ((screen === 'onboarding' || (state.assistant && !state.assistant.finished)) && state.manage)
+    return (
+      <div className="workspaceBg">
+        <header className="wrap flexline">
+          <Logo />
+          <Link className="link" href="/workspaces?switch">
+            My workspaces
+          </Link>
+        </header>
+        <Wizard data={state} />
+      </div>
+    );
+  return (
+    <ClientDashboard
+      key={state.tenantId}
+      page={page}
+      tenantId={state.tenantId}
+      email={email}
+      setup={state}
+      onManageWhatsApp={() => toggle(true)}
+    />
+  );
 }
-
-function AuthLayout({ children, notice }: { children?: ReactNode; notice?: string }) {
-  return <main className="flex min-h-screen items-center justify-center bg-slate-50 p-4"><section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm"><div className="mb-5 text-sm font-bold tracking-wide text-indigo-700">NOVERA</div>{children}{notice && <p role="status" className="mt-4 text-sm text-amber-800">{notice}</p>}</section></main>;
+const icons = [
+  Store,
+  Stethoscope,
+  Utensils,
+  ShoppingBag,
+  Scissors,
+  BriefcaseBusiness,
+  GraduationCap,
+  Home,
+  Shapes,
+];
+const steps = ['Business', 'Structure', 'Goals', 'Knowledge', 'Assistant', 'Review'];
+function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
+  const [a, save] = useState(data?.assistant),
+    [v, change] = useState<Profile>(
+      a?.draft || {
+        ...profile(initialName || data?.business?.name, scenario(data?.business?.industry)[0]),
+        plan: initialName ? 'assisted' : 'self',
+      },
+    );
+  const [step, go] = useState(a?.finished ? 0 : a?.step || 0),
+    [busy, wait] = useState(false),
+    [error, set] = useState('');
+  const row = scenario(v.industry);
+  function input(key: keyof Profile, label: string, area = false, required = false) {
+    const props = {
+      value: String(v[key] || ''),
+      onChange: (e: any) => change({ ...v, [key]: e.target.value }),
+      required,
+      maxLength: key === 'knowledge' ? 9000 : 800,
+    };
+    return (
+      <label>
+        {label}
+        {area ? <textarea {...props} /> : <input {...props} />}
+      </label>
+    );
+  }
+  function choices(key: 'structure' | 'goals' | 'languages' | 'tone' | 'plan' | 'whatsapp', items: string[]) {
+    return (
+      <div className="tiles">
+        {items.map((s) => {
+          const val = v[key],
+            on = Array.isArray(val) ? val.includes(s) : val === s;
+          return (
+            <button
+              type="button"
+              key={s}
+              className="choice"
+              aria-pressed={on}
+              onClick={() =>
+                change({
+                  ...v,
+                  [key]: Array.isArray(val) ? (on ? val.filter((x) => x !== s) : [...val, s]) : s,
+                })
+              }
+            >
+              {s === 'assisted' ? 'Assisted Setup' : s === 'self' ? 'Self-Service' : s}{' '}
+              {on && <Check size={16} />}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+  async function next(e: FormEvent) {
+    e.preventDefault();
+    wait(true);
+    set('');
+    try {
+      if (!data) {
+        const result = await api('workspace', { action: 'create', profile: v });
+        location.assign('/onboarding?workspace=' + result.id);
+        return;
+      }
+      if (step === 1 && !v.structure) throw Error('Select the option that describes your business.');
+      if (step === 2 && !v.goals.length) throw Error('Choose at least one goal.');
+      if (step === 4 && !validProfile(v))
+        throw Error('Select a language and complete your business information.');
+      const result = await api('workspace', {
+        action: 'save',
+        profile: v,
+        revision: a?.revision,
+        step: step === 5 ? 5 : Math.min(4, step + 1),
+        tenantId: data.tenantId,
+      });
+      save(result.assistant);
+      if (step === 5) location.assign('/app/settings');
+      else {
+        go(step + 1);
+        window.scrollTo(0, 0);
+      }
+    } catch (e) {
+      set(issue(e));
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <main className="wizard">
+      <aside>
+        {steps.map((label, i) => (
+          <button
+            key={label}
+            disabled={i >= step}
+            onClick={() => go(i)}
+            aria-current={step === i ? 'step' : undefined}
+          >
+            <small>{step > i ? '✓' : '0' + (i + 1)}</small>
+            {label}
+          </button>
+        ))}
+      </aside>
+      <form onSubmit={next} className="sheet stack" key={step}>
+        <div className="kicker">
+          Step {step + 1} of 6 · {steps[step]}
+        </div>
+        <h1>
+          {
+            [
+              'What kind of business do you run?',
+              'How do you work?',
+              'Where would you like help?',
+              'What should customers know?',
+              'How should your assistant reply?',
+              'Ready to review?',
+            ][step]
+          }
+        </h1>
+        {step === 0 && (
+          <>
+            <div className="tiles">
+              {industries.map(([name], i) => {
+                const Icon = icons[i];
+                return (
+                  <button
+                    className="choice"
+                    type="button"
+                    key={name}
+                    aria-pressed={v.industry === name}
+                    onClick={() => change({ ...v, industry: name, structure: '' })}
+                  >
+                    <Icon size={20} />
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+            {input('name', 'Business name', false, true)}
+            <strong>How would you like to start?</strong>
+            {choices('plan', ['self', 'assisted'])}
+            <p className="muted">
+              {v.plan === 'self'
+                ? 'Set up independently and preview your replies.'
+                : 'A specialist will guide your connection and private testing.'}{' '}
+              No payment is taken here.
+            </p>
+          </>
+        )}
+        {step === 1 && (
+          <>
+            <b>{v.industry} structure</b>
+            {choices('structure', row[2].split('|'))}
+            <b>What do you use today?</b>
+            {choices('whatsapp', [
+              'Personal WhatsApp',
+              'WhatsApp Business app',
+              'Cloud API',
+              'New number',
+              'Unsure',
+            ])}
+            {input('phone', 'Business phone with country code')}
+            {input('website', 'Website')}
+          </>
+        )}
+        {step === 2 && (
+          <>
+            {choices('goals', capabilities)}
+            {input('questions', 'What should we ask a new customer?', true)}
+            <p className="muted">Orders and appointments are requests until a person confirms them.</p>
+          </>
+        )}
+        {step === 3 && (
+          <>
+            {input('knowledge', row[3], true, true)}
+            {input('address', 'Locations or service area')}
+            {input('hours', 'Business hours and breaks', false, true)}
+            {input('timezone', 'Time zone')}
+            {input('holidays', 'Closures and holidays')}
+            <small>Include only public schedules and names you want the assistant to share. Leave out private contact details and patient information.</small>
+            {input(
+              'staff',
+              v.industry === 'Clinic'
+                ? v.structure === 'Single doctor'
+                  ? 'Doctor, specialty and consultation times'
+                  : 'List each doctor, specialty, location and schedule'
+                : 'Staff, locations and availability',
+              true,
+            )}
+          </>
+        )}
+        {step === 4 && (
+          <>
+            <b>Languages</b>
+            {choices('languages', ['English', 'Hindi', 'Telugu'])}
+            <b>Tone</b>
+            {choices('tone', ['Warm and concise', 'Professional', 'Casual'])}
+            <p className="muted">Novera answers directly. A first greeting uses the business’s local time.</p>
+            {input('handoff', 'When should staff take over?', true, true)}
+          </>
+        )}
+        {step === 5 && (
+          <>
+            <p>
+              {v.name} · {v.structure} · {v.languages.join(', ')}
+            </p>
+            <p>{v.knowledge}</p>
+            <p>
+              {v.hours} · {v.timezone}
+            </p>
+            <p>{v.goals.join(' · ')}</p>
+            {v.plan === 'self' ? (
+              <Chat
+                industry={v.industry}
+                name={v.name}
+                onAsk={async (question) =>
+                  (
+                    await api('workspace', {
+                      action: 'preview',
+                      tenantId: data.tenantId,
+                      question,
+                      revision: a.revision,
+                    })
+                  ).reply
+                }
+              />
+            ) : (
+              <p>Your specialist can help with Meta setup. Private testing is available after connection.</p>
+            )}
+            <p className="muted">
+              You can connect WhatsApp in Settings. Only the owner can enable live replies.
+            </p>
+          </>
+        )}
+        {a?.finished && (
+          <small>Saving changes pauses assistance until the owner reviews the new version.</small>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <div className="flexline">
+          {step > 0 && (
+            <button type="button" className="link" onClick={() => go(step - 1)}>
+              ← Back
+            </button>
+          )}
+          <button disabled={busy} className="btn">
+            {busy ? 'Saving…' : step === 5 ? 'Open workspace' : 'Save and continue'}
+            <ArrowRight size={16} />
+          </button>
+        </div>
+      </form>
+    </main>
+  );
 }

@@ -1,3 +1,4 @@
-export default function BookingsPage() {
-  return null;
+import { redirect } from 'next/navigation';
+export default function Page() {
+  redirect('/app/bookings');
 }

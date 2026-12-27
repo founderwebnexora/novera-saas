@@ -1,0 +1,229 @@
+import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+const db = new PGlite({ extensions: { pgcrypto } });
+try {
+  await db.exec(
+    "create role service_role bypassrls;create role authenticated; create role anon;create schema auth;grant usage on schema auth to authenticated; create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz default now(),raw_user_meta_data jsonb); create function auth.uid() returns uuid language sql as 'select current_setting(''request.uid'',true)::uuid';",
+  );
+  for (const file of ['schema.sql', 'migrations/20261226193000_novera_platform.sql'])
+    await db.exec(readFileSync('supabase/' + file, 'utf8'));
+  const one = async (q) => (await db.query(q)).rows[0];
+  const make = async (name) => {
+    const u = (
+      await one(
+        "insert into auth.users(id,email,raw_user_meta_data) values(gen_random_uuid(),'" +
+          name +
+          "@example.test','{}') returning id",
+      )
+    ).id;
+    const t = (
+      await one(
+        "insert into tenants(name,slug,created_by) values('" +
+          name +
+          "','" +
+          name +
+          "','" +
+          u +
+          "') returning id",
+      )
+    ).id;
+    const c = (
+      await one(
+        "insert into contacts(tenant_id,wa_id,full_name) values('" + t + "','123','test') returning id",
+      )
+    ).id;
+    return { t, u, c };
+  };
+  const a = await make('alpha'),
+    b = await make('beta');
+  const conv = (t, c) =>
+    "insert into conversations(tenant_id,contact_id) values('" + t + "','" + c + "') returning id,mode";
+  await assert.rejects(one(conv(a.t, b.c)), /foreign key/);
+  const thread = await one(conv(a.t, a.c));
+  assert.equal(thread.mode, 'copilot');
+  await db.exec(
+    "insert into assistants(tenant_id,draft,deployment) values('" +
+      a.t +
+      "','{}','copilot');insert into messages(tenant_id,conversation_id,message_type,sender_type,source) values('" +
+      a.t +
+      "','" +
+      thread.id +
+      "','text','customer','whatsapp_cloud');update background_jobs set next_retry_at=now()",
+  );
+  assert.equal((await one('select * from claim_reply()')).tenant_id, a.t);
+  assert.equal(await one('select * from claim_reply()'), undefined);
+  const capture = (mobile = false, demo = false, body = 'hello', key = crypto.randomUUID()) =>
+    one(
+      "select capture_message('" +
+        a.t +
+        "','123','" +
+        key +
+        "','" +
+        body +
+        "','text',now()," +
+        mobile +
+        ',' +
+        demo +
+        ') as ok',
+    );
+  const init = (
+    await one(
+      "select start_workspace('" + a.u + '\',\'{"name":"Acme","industry":"Clinic","plan":"self"}\') as id',
+    )
+  ).id;
+  assert.ok(init);
+  const session = (await one("insert into demo_sessions(industry) values('Clinic') returning id")).id;
+  const k = crypto.randomUUID();
+  assert.ok((await capture(false, true, 'Start Novera demo ' + session, k)).ok);
+  assert.equal((await capture(false, true, 'Start Novera demo ' + session, k)).ok, false);
+  const claim = async () => {
+    await db.exec('update background_jobs set next_retry_at=now()');
+    return one('select * from claim_reply()');
+  };
+  const reserve = async (job) =>
+    (await one("select reserve_reply('" + job.id + "','" + job.lease + "',1,'reply') id")).id;
+  let job = await claim();
+  assert.equal(job.payload.demo, session);
+  assert.ok(await reserve(job));
+  assert.equal(await reserve(job), null);
+  await capture(false, true);
+  job = await claim();
+  await capture(false, true);
+  assert.equal(await reserve(job), null);
+  job = await claim();
+  await capture(true);
+  assert.equal(await reserve(job), null);
+  await db.exec(
+    "update conversations set mode='autopilot';update assistants set approved=1,deployment='autopilot' where tenant_id='" +
+      a.t +
+      "'",
+  );
+  await capture();
+  job = await claim();
+  await db.exec("update conversations set service_window_expires_at=now()-interval '1 day'");
+  assert.equal(await reserve(job), null);
+  await capture();
+  job = await claim();
+  assert.ok(await reserve(job));
+  const update = async (fields) =>
+    db.exec('update assistants set ' + fields + " where tenant_id='" + a.t + "'");
+  await capture();
+  job = await claim();
+  await update("availability='paused'");
+  assert.equal(await reserve(job), null);
+  await capture();
+  assert.equal(await claim(), undefined);
+  await update("availability='normal'");
+  assert.equal(await reserve(job), null);
+  await update("availability='drafts'");
+  await capture();
+  job = await claim();
+  assert.equal(await reserve(job), null);
+  await update("availability='paused',resume_at=now()-interval '1 hour'");
+  await capture();
+  job = await claim();
+  assert.ok(await reserve(job));
+  await update("availability='closed',closure_note='reply',resume_at=null");
+  await capture();
+  job = await claim();
+  assert.ok(await reserve(job));
+  await capture();
+  job = await claim();
+  assert.equal(await reserve(job), null);
+  await update(
+    "availability='normal',weekly=jsonb_build_object(extract(isodow from now() at time zone 'UTC')::int::text,'off')",
+  );
+  await capture();
+  assert.equal(await claim(), undefined);
+  await update("weekly='{}'");
+  await db.exec(
+    "update conversations set mode='human_only',human_until=now()+interval '1 day',prior_mode='copilot'",
+  );
+  await capture();
+  assert.equal(await claim(), undefined);
+  await db.exec("update conversations set human_until=now()-interval '1 hour'");
+  await capture();
+  job = await claim();
+  assert.ok(job);
+  assert.equal((await one('select mode from conversations')).mode, 'copilot');
+  for (const { t } of [a, b])
+    await db.exec(
+      "insert into meta_catalog_cache(tenant_id,meta_catalog_id,retailer_id,name,category,description,price_amount,availability,image_url) values('" +
+        t +
+        "','demo','" +
+        t +
+        "','Black shirt','shirts','cotton',450,'in stock','')",
+    );
+  const matches = await db.query("select * from search_products('" + a.t + "','demo','show black shirts')");
+  assert.deepEqual(
+    matches.rows.map((r) => r.retailer_id),
+    [a.t],
+  );
+  assert.equal(await one("select * from search_products('" + a.t + "','wrong','black')"), undefined);
+  const report = (await one("select workspace_report('" + a.t + "',7) as report")).report;
+  assert.equal(report.series.length, 7);
+  assert.ok(report.Incoming > 0);
+  assert.equal((await one("select workspace_report('" + b.t + "',7) as report")).report.Incoming, 0);
+  const invite = (
+    await one(
+      "insert into team_invitations(tenant_id,email,role) values('" +
+        a.t +
+        "','beta@example.test','agent') returning id",
+    )
+  ).id;
+  const join = async (id) => (await one("select join_team('" + id + "','" + invite + "') as t")).t;
+  assert.equal(await join(a.u), null);
+  assert.equal(await join(b.u), a.t);
+  assert.equal(await join(b.u), null);
+  const limit = async () => (await one("select check_quota('test',1,60) as ok")).ok;
+  assert.equal(await limit(), true);
+  assert.equal(await limit(), false);
+  const calendar = (
+    await one("insert into booking_calendars(tenant_id,label) values('" + a.t + "','Room') returning id")
+  ).id;
+  const service = (
+    await one("insert into booking_services(tenant_id,name) values('" + a.t + "','Visit') returning id")
+  ).id;
+  const book = () =>
+    one(
+      "select reserve_booking('" +
+        a.t +
+        "','" +
+        a.c +
+        "','" +
+        calendar +
+        "','" +
+        service +
+        "',now()+interval '1 day',now()+interval '25 hours') as id",
+    );
+  assert.ok((await book()).id);
+  await assert.rejects(book(), /Overlapping booking/);
+  await db.exec("set request.uid='" + a.u + "';set role authenticated");
+  assert.equal((await one('select count(*) from contacts')).count, 1);
+  for (const table of [
+    'platform_staff',
+    'sales_leads',
+    'background_jobs',
+    'audit_logs',
+    'assistants',
+    'whatsapp_integrations',
+  ])
+    await assert.rejects(one('select * from ' + table), /permission denied/);
+  for (const table of ['messages', 'conversations', 'tenants', 'usage_events'])
+    await assert.rejects(one('delete from ' + table), /permission denied/);
+  await assert.rejects(one('select * from claim_reply()'), /permission denied/);
+  console.log('Passed schema, ownership, role grants, foreign keys, RLS and single-claim queue checks');
+} catch (e) {
+  console.error(
+    e.message,
+    e.detail,
+    e.where,
+    e.position,
+    e.query?.slice(e.position - 110, Number(e.position) + 80),
+  );
+  process.exitCode = 1;
+} finally {
+  await db.close();
+}
