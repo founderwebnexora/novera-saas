@@ -1,0 +1,218 @@
+[
+  {
+    "id": "HYD-001",
+    "name": "2017 Maruti Swift",
+    "variant": "VDi",
+    "price": 446000,
+    "km": 77500,
+    "fuel": "diesel",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-002",
+    "name": "2022 Maruti Wagon R",
+    "variant": "ZXi 1.2",
+    "price": 530000,
+    "km": 17000,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-003",
+    "name": "2016 Maruti Celerio",
+    "variant": "VXi",
+    "price": 318000,
+    "km": 100500,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-004",
+    "name": "2016 Datsun GO",
+    "variant": "T",
+    "price": 231000,
+    "km": 61500,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-005",
+    "name": "2021 Maruti Alto 800",
+    "variant": "Vxi Plus",
+    "price": 314000,
+    "km": 47000,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-006",
+    "name": "2015 Maruti Alto 800",
+    "variant": "Vxi",
+    "price": 246000,
+    "km": 60500,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-007",
+    "name": "2015 Maruti Swift Dzire",
+    "variant": "VXI",
+    "price": 336000,
+    "km": 114000,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-008",
+    "name": "2016 Renault Kwid",
+    "variant": "RXL",
+    "price": 246000,
+    "km": 61500,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-009",
+    "name": "2017 Volkswagen Polo",
+    "variant": "Comfortline 1.2L (P)",
+    "price": 434000,
+    "km": 69000,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-010",
+    "name": "2018 Hyundai Elite i20",
+    "variant": "Asta 1.2 AT",
+    "price": 632000,
+    "km": 37500,
+    "fuel": "petrol",
+    "gear": "automatic"
+  },
+  {
+    "id": "HYD-011",
+    "name": "2017 Honda Jazz",
+    "variant": "V Petrol",
+    "price": 434000,
+    "km": 64500,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-012",
+    "name": "2019 Hyundai Elite i20",
+    "variant": "Magna Plus 1.2",
+    "price": 487000,
+    "km": 63500,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-013",
+    "name": "2019 Maruti Alto 800",
+    "variant": "LXi",
+    "price": 254000,
+    "km": 105500,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-014",
+    "name": "2022 Honda Jazz",
+    "variant": "V CVT",
+    "price": 668000,
+    "km": 45500,
+    "fuel": "petrol",
+    "gear": "automatic"
+  },
+  {
+    "id": "HYD-015",
+    "name": "2022 Maruti Wagon R 1.2",
+    "variant": "ZXI Plus CNG (Outside Fitted)",
+    "price": 537000,
+    "km": 49000,
+    "fuel": "cng",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-016",
+    "name": "2015 Maruti Alto 800",
+    "variant": "Lxi",
+    "price": 192000,
+    "km": 73000,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-017",
+    "name": "2019 Maruti Swift",
+    "variant": "ZDi AMT",
+    "price": 610000,
+    "km": 56500,
+    "fuel": "diesel",
+    "gear": "automatic"
+  },
+  {
+    "id": "HYD-018",
+    "name": "2014 Hyundai i20",
+    "variant": "Asta 1.4 CRDI",
+    "price": 377000,
+    "km": 83500,
+    "fuel": "diesel",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-019",
+    "name": "2018 Maruti Baleno",
+    "variant": "Zeta 1.2",
+    "price": 476000,
+    "km": 116000,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-020",
+    "name": "2019 Maruti Swift",
+    "variant": "ZDi Plus AMT",
+    "price": 692000,
+    "km": 52500,
+    "fuel": "diesel",
+    "gear": "automatic"
+  },
+  {
+    "id": "HYD-021",
+    "name": "2015 Maruti Swift",
+    "variant": "VXi",
+    "price": 326000,
+    "km": 113000,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-022",
+    "name": "2018 Hyundai Elite i20",
+    "variant": "Asta 1.4 (O) CRDi",
+    "price": 605000,
+    "km": 106500,
+    "fuel": "diesel",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-023",
+    "name": "2016 Hyundai Creta",
+    "variant": "1.6 SX Plus Petrol",
+    "price": 650000,
+    "km": 85500,
+    "fuel": "petrol",
+    "gear": "manual"
+  },
+  {
+    "id": "HYD-024",
+    "name": "2023 Tata Tiago",
+    "variant": "XZA Plus",
+    "price": 584000,
+    "km": 49000,
+    "fuel": "petrol",
+    "gear": "automatic"
+  }
+]
