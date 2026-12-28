@@ -133,6 +133,12 @@ globalThis.fetch = async (source, init) => {
     return ok([{message_id:mid},{message_id:'earlier'}]);
   }
   if (path === 'background_jobs') {
+    if (!process.env.OPENAI_API_KEY) {
+      assert.equal(b.status, 'retrying');
+      assert.equal(b.last_error, 'Missing AI provider configuration');
+      return ok(null);
+    }
+    assert.equal(b.last_error, null);
     assert.equal(b.status, 'succeeded');
     assert.equal(u.searchParams.get('lease'), 'eq.' + (inboundLease || lease));
     return ok(null);
@@ -187,6 +193,13 @@ async function run() {
   assert.equal((await res.json()).status, 'succeeded', events.join(','));
   return events.includes('messages') && events.filter((x) => x === 'messages').length === 3;
 }
+delete process.env.OPENAI_API_KEY;
+const missingKey = await POST(new Request('https://fixture.invalid/api/worker', {
+  headers: { authorization: 'Bearer ' + secret },
+}));
+assert.equal((await missingKey.json()).status, 'retrying');
+assert.ok(!events.includes('reserve_reply'));
+process.env.OPENAI_API_KEY = 'test';
 assert.ok(await run());
 mode = 'paused';
 await run();

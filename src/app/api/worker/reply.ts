@@ -289,9 +289,21 @@ async function processReply(db: DB, j: any) {
 
 export async function runClaimedReply(db: DB, job: any) {
   let status = 'succeeded';
+  let failure: string | null = null;
   try {
     await processReply(db, job);
   } catch (e) {
+    // Persist only known categories. Provider errors may contain private data.
+    const reason = e instanceof Error ? e.message : '';
+    failure = new Map([
+      ['delivery', 'WhatsApp delivery failed or unconfirmed'],
+      ['The assistant provider is not configured.', 'Missing AI provider configuration'],
+      ['Assistant unavailable. Check model access and usage settings.', 'AI provider rejected request'],
+      ['Limit reached. Please try again later.', 'Workspace rate limit reached'],
+      ['No complete suggestion was returned.', 'AI output incomplete'],
+      ['Invalid response.', 'AI output invalid'],
+      ['Could not complete the operation. Please retry.', 'Database operation failed'],
+    ]).get(reason) ?? (e instanceof Error && e.name === 'TimeoutError' ? 'Provider timeout' : 'Reply processing failed');
     status =
       job.attempts >= job.max_attempts || (e instanceof Error && e.message === 'delivery')
         ? 'failed'
@@ -304,7 +316,7 @@ export async function runClaimedReply(db: DB, job: any) {
         status,
         updated_at: new Date(),
         next_retry_at: new Date(Date.now() + Math.min(600, 5 * 2 ** job.attempts) * 1000),
-        last_error: status === 'succeeded' ? null : 'Generation or delivery requires review',
+        last_error: failure,
       })
       .eq('id', job.id)
       .eq('lease', job.lease),
