@@ -108,3 +108,6 @@ const conflict = hasBookingConflict(
 if (!conflict) throw new Error('Expected overlap conflict to be detected');
 
 console.log('✓ All Novera per-tenant security, webhook & domain checks passed.');
+
+const [mobilePhoto]=normalizeMetaWebhookEntry('smb_message_echoes',{metadata:{phone_number_id:'12345'},message_echoes:[{id:'wamid.photo',from:'111111111',to:'222222222',type:'image',image:{id:'2345',caption:'Mobile caption'}}]});
+if(mobilePhoto.kind!=='mobile_echo'||mobilePhoto.conversationKey!=='222222222'||mobilePhoto.attachment?.media_id!=='2345'||mobilePhoto.body!=='Mobile caption'||mobilePhoto.forceMode!=='human_only')throw Error('Mobile attachment routing failed');

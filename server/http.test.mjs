@@ -48,7 +48,8 @@ const pages = [
 for (const p of pages) await check('/' + p, 200);
 await check('/no-such-page', 404);
 await check('/api/inbox', 401);
+await check('/api/inbox/media', 401);
 await check('/api/catalogue/refresh', 401, true);
 for (const p of ['workspace', 'hq', 'worker', 'integrations/google', 'templates'])
   await check('/api/' + p, 401, true);
-console.log('Passed ' + pages.length + ' page checks, unknown route and seven unauthenticated API checks.');
+console.log('Passed ' + pages.length + ' page checks, unknown route and eight unauthenticated API checks.');

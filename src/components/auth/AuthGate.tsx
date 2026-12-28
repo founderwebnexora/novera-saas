@@ -1,7 +1,7 @@
-'use client';
-import { useEffect, useState, type FormEvent } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+"use client";
+import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Check,
@@ -17,69 +17,107 @@ import {
   GraduationCap,
   Home,
   Shapes,
-} from 'lucide-react';
-import { supabase } from '../../lib/supabase';
-import { Logo, Chat } from '../Site';
-import { api, issue } from '../../lib/api';
-import { industries, capabilities, profile, type Profile, scenario, validProfile } from '../../lib/business';
-import { ClientDashboard } from './ClientDashboard';
-import { WhatsAppSetup } from './WhatsAppSetup';
-import { HQ } from '../HQ';
-export type DashboardPage = 'inbox' | 'catalogue' | 'leads' | 'bookings' | 'analytics' | 'settings';
+} from "lucide-react";
+import { recovery, supabase } from "../../lib/supabase";
+import { Logo, Chat } from "../Site";
+import { api, issue } from "../../lib/api";
+import {
+  industries,
+  capabilities,
+  profile,
+  type Profile,
+  scenario,
+  validProfile,
+} from "../../lib/business";
+import { ClientDashboard } from "./ClientDashboard";
+import { WhatsAppSetup } from "./WhatsAppSetup";
+import { HQ } from "../HQ";
+export type DashboardPage =
+  "inbox" | "catalogue" | "leads" | "bookings" | "analytics" | "settings";
 const labels: Record<string, string> = {
-  login: 'Welcome back',
-  signup: 'Create your account',
-  'forgot-password': 'Find your account',
-  'reset-password': 'Choose a new password',
-  verify: 'Check your inbox',
-  hq: 'Staff sign in',
+  login: "Welcome back",
+  signup: "Create your account",
+  "forgot-password": "Find your account",
+  "reset-password": "Choose a new password",
+  verify: "Check your inbox",
+  hq: "Staff sign in",
 };
 const signOut = async () => {
   await supabase?.auth.signOut();
-  location.assign('/login');
+  location.assign("/login");
 };
 function Credentials({ screen }: { screen: string }) {
-  const [msg, set] = useState(''),
+  const [msg, set] = useState(""),
     [busy, wait] = useState(false);
-  const signup = screen === 'signup',
-    reset = screen === 'reset-password',
-    forgot = screen === 'forgot-password',
-    staff = screen === 'hq';
+  const signup = screen === "signup",
+    reset = screen === "reset-password",
+    forgot = screen === "forgot-password",
+    staff = screen === "hq";
+  const [account, showAccount] = useState<{
+    email: string;
+    factor?: string;
+  } | null>();
+  const [done, finish] = useState(false);
+  useEffect(() => {
+    if (!reset) return;
+    if (!recovery) showAccount(null);
+    else void recovery.ready.then(showAccount);
+  }, [reset]);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!supabase) return set('Authentication is not configured.');
+    if (!supabase) return set("Authentication is not configured.");
     wait(true);
-    set('');
+    set("");
     const f = new FormData(e.currentTarget),
-      email = String(f.get('email')).trim(),
-      password = String(f.get('password'));
+      email = String(f.get("email")).trim(),
+      password = String(f.get("password"));
     try {
+      if (reset) {
+        if (!recovery || !account || done) return;
+        if (password !== f.get("confirm"))
+          return set("The passwords don’t match.");
+        const { auth } = recovery;
+        if (account.factor) {
+          const check = await auth.mfa.challengeAndVerify({
+            factorId: account.factor,
+            code: String(f.get("code")),
+          });
+          if (check.error)
+            return set("Check your authenticator code and try again.");
+          showAccount({ email: account.email });
+        }
+        const change = await auth.updateUser({ password });
+        if (change.error) throw change.error;
+        finish(true);
+        const logout = await auth.signOut({ scope: "global" });
+        if (logout.error)
+          set("Password saved. We couldn’t confirm sign-out on other devices.");
+        return;
+      }
       const result = signup
         ? await supabase.auth.signUp({
             email,
             password,
             options: {
-              emailRedirectTo: location.origin + '/workspaces',
-              data: { full_name: String(f.get('name')).trim() },
+              emailRedirectTo: location.origin + "/workspaces",
+              data: { full_name: String(f.get("name")).trim() },
             },
           })
         : forgot
           ? await supabase.auth.resetPasswordForEmail(email, {
-              redirectTo: location.origin + '/reset-password',
+              redirectTo: location.origin + "/reset-password",
             })
-          : reset
-            ? await supabase.auth.updateUser({ password })
-            : await supabase.auth.signInWithPassword({ email, password });
+          : await supabase.auth.signInWithPassword({ email, password });
       if (result.error) throw result.error;
       if (forgot) {
-        set('If an account exists, we’ve sent a reset link.');
+        finish(true);
         return;
       }
-      if (signup && !('session' in result.data && result.data.session)) {
-        location.assign('/verify');
+      if (signup && !("session" in result.data && result.data.session)) {
+        location.assign("/verify");
         return;
       }
-      location.assign(staff ? '/hq/overview' : '/workspaces');
+      location.assign(staff ? "/hq/overview" : "/workspaces");
     } catch (err) {
       set(issue(err));
     } finally {
@@ -91,38 +129,77 @@ function Credentials({ screen }: { screen: string }) {
       <aside>
         <Logo />
         <div>
-          <div className="kicker">{staff ? 'Novera HQ' : 'Novera for business'}</div>
+          <div className="kicker">
+            {staff ? "Novera HQ" : "Novera for business"}
+          </div>
           <div className="display">
-            {staff ? 'One team.' : 'Your business,'}
+            {staff ? "One team." : "Your business,"}
             <br />
-            <em>{staff ? 'One workspace.' : 'always available.'}</em>
+            <em>{staff ? "One workspace." : "always available."}</em>
           </div>
         </div>
-        <Link href={staff ? '/login' : '/demo'}>{staff ? 'Customer sign in' : 'Explore a demo'} ↗</Link>
+        <Link href={staff ? "/login" : "/demo"}>
+          {staff ? "Customer sign in" : "Explore a demo"} ↗
+        </Link>
       </aside>
       <section>
         <form className="stack" onSubmit={submit}>
           <div className="mobileLogo">
             <Logo />
           </div>
-          <h1>{labels[screen]}</h1>
-          {screen === 'verify' ? (
-            <p>Follow the verification link in your email to access your workspace.</p>
+          <h1>
+            {done
+              ? reset
+                ? "Password saved"
+                : "Check your inbox"
+              : labels[screen]}
+          </h1>
+          {done ? (
+            <p role="status">
+              {reset
+                ? "Sign in with your new password."
+                : "If the email matches an account, use the latest recovery link in your inbox. Check spam too. Keep the link private."}
+            </p>
+          ) : reset && !account ? (
+            account === undefined ? (
+              <p>Checking your link…</p>
+            ) : (
+              <>
+                <p role="alert">
+                  This link is missing, expired or already used.
+                </p>
+                <Link className="btn" href="/forgot-password">
+                  Request a new link
+                </Link>
+              </>
+            )
+          ) : screen === "verify" ? (
+            <p>
+              Follow the verification link in your email to access your
+              workspace.
+            </p>
           ) : (
             <>
               <p className="muted">
-                {signup
-                  ? 'Start with your business. Connect WhatsApp when you’re ready.'
-                  : forgot
-                    ? 'Enter the email linked to your account.'
-                    : staff
-                      ? 'Access is by invitation only.'
-                      : 'Access your Novera workspace.'}
+                {reset
+                  ? "Choose a unique password for " + account?.email
+                  : signup
+                    ? "Start with your business. Connect WhatsApp when you’re ready."
+                    : forgot
+                      ? "Enter the email linked to your account."
+                      : staff
+                        ? "Access is by invitation only."
+                        : "Access your Novera workspace."}
               </p>
               {signup && (
                 <label>
                   Full name
-                  <input name="name" required autoComplete="name" maxLength={100} />
+                  <input
+                    name="name"
+                    required
+                    autoComplete="name"
+                    maxLength={100}
+                  />
                 </label>
               )}
               {!reset && (
@@ -139,16 +216,50 @@ function Credentials({ screen }: { screen: string }) {
               )}
               {!forgot && (
                 <label>
-                  Password
+                  {reset ? "New password" : "Password"}
                   <input
                     type="password"
                     name="password"
-                    minLength={signup || reset ? 8 : 1}
+                    minLength={reset ? 12 : signup ? 8 : 1}
                     required
-                    autoComplete={signup || reset ? 'new-password' : 'current-password'}
-                    placeholder={signup ? 'At least 8 characters' : 'Your password'}
+                    autoComplete={
+                      signup || reset ? "new-password" : "current-password"
+                    }
+                    placeholder={
+                      reset
+                        ? "At least 12 characters"
+                        : signup
+                          ? "At least 8 characters"
+                          : "Your password"
+                    }
                   />
                 </label>
+              )}
+              {reset && (
+                <>
+                  <label>
+                    Confirm password
+                    <input
+                      type="password"
+                      name="confirm"
+                      autoComplete="new-password"
+                      required
+                      minLength={12}
+                    />
+                  </label>
+                  {account?.factor && (
+                    <label>
+                      Authenticator code
+                      <input
+                        name="code"
+                        autoComplete="one-time-code"
+                        inputMode="numeric"
+                        required
+                        pattern="[0-9]{6}"
+                      />
+                    </label>
+                  )}
+                </>
               )}
               {!signup && !forgot && !reset && (
                 <Link className="link" href="/forgot-password">
@@ -157,22 +268,27 @@ function Credentials({ screen }: { screen: string }) {
               )}
               <button className="btn" disabled={busy}>
                 {busy
-                  ? 'Please wait…'
+                  ? "Please wait…"
                   : signup
-                    ? 'Create account'
+                    ? "Create account"
                     : forgot
-                      ? 'Send recovery link'
+                      ? "Send recovery link"
                       : reset
-                        ? 'Save password'
-                        : 'Sign in'}
+                        ? "Save password"
+                        : "Sign in"}
                 <ArrowRight size={17} />
               </button>
             </>
           )}
           {msg && <p role="alert">{msg}</p>}
           {!staff && (
-            <Link className="link" href={screen === 'login' ? '/signup' : '/login'}>
-              {screen === 'login' ? 'New to Novera? Create an account' : 'Back to sign in'}
+            <Link
+              className="link"
+              href={screen === "login" ? "/signup" : "/login"}
+            >
+              {screen === "login"
+                ? "New to Novera? Create an account"
+                : "Back to sign in"}
             </Link>
           )}
         </form>
@@ -182,7 +298,7 @@ function Credentials({ screen }: { screen: string }) {
 }
 export function AuthGate({
   screen,
-  page = 'inbox',
+  page = "inbox",
   section,
 }: {
   screen: string;
@@ -192,66 +308,81 @@ export function AuthGate({
   const [email, identify] = useState<string | null>(null),
     [members, list] = useState<any[]>([]),
     [state, load] = useState<any>(),
-    [error, setError] = useState(''),
+    [error, setError] = useState(""),
     [create, start] = useState(false),
     [connect, toggle] = useState(false),
     [pending, invites] = useState<any[]>([]);
   const [team, offers] = useState<any[]>([]);
   const router = useRouter();
-  const publicPage = !!labels[screen] && screen !== 'hq';
+  const publicPage = !!labels[screen] && screen !== "hq";
   useEffect(() => {
     if (publicPage) return;
     if (!supabase) {
-      setError('Authentication is not configured.');
+      setError("Authentication is not configured.");
       return;
     }
     let active = true;
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') location.assign('/login');
+      if (event === "SIGNED_OUT") location.assign("/login");
     });
     async function init() {
       const { data } = await supabase!.auth.getSession();
       if (!active) return;
       if (!data.session) {
-        if (screen === 'hq') identify('');
-        else router.replace('/login');
+        if (screen === "hq") identify("");
+        else router.replace("/login");
         return;
       }
-      identify(data.session.user.email || '');
-      if (screen === 'hq') return;
-      const r = await api('workspace', { action: 'list' });
+      identify(data.session.user.email || "");
+      if (screen === "hq") return;
+      const r = await api("workspace", { action: "list" });
       if (!active) return;
       list(r.memberships);
       invites(r.pending);
       offers(r.invitations);
-      if (r.invitations.length && screen === 'workspaces' && !location.search.includes('new')) {
+      if (
+        r.invitations.length &&
+        screen === "workspaces" &&
+        !location.search.includes("new")
+      ) {
         load({ select: true });
         return;
       }
-      const requested = new URLSearchParams(location.search).get('workspace');
+      const requested = new URLSearchParams(location.search).get("workspace");
       const match =
-        r.memberships.find((m: any) => m.tenant_id === (requested || sessionStorage.getItem('workspace'))) ||
-        (r.memberships.length === 1 ? r.memberships[0] : null);
-      if (!r.memberships.length || new URLSearchParams(location.search).has('new')) {
+        r.memberships.find(
+          (m: any) =>
+            m.tenant_id === (requested || sessionStorage.getItem("workspace")),
+        ) || (r.memberships.length === 1 ? r.memberships[0] : null);
+      if (
+        !r.memberships.length ||
+        new URLSearchParams(location.search).has("new")
+      ) {
         start(true);
         return;
       }
       if (
         !match ||
-        (screen === 'workspaces' &&
-          (r.memberships.length > 1 || location.search.includes('switch') || r.pending.length))
+        (screen === "workspaces" &&
+          (r.memberships.length > 1 ||
+            location.search.includes("switch") ||
+            r.pending.length))
       ) {
         load({ select: true });
         return;
       }
       const tenantId = match.tenant_id;
-      sessionStorage.setItem('workspace', tenantId);
-      const setup = await api('workspace', { action: 'load', tenantId });
+      sessionStorage.setItem("workspace", tenantId);
+      const setup = await api("workspace", { action: "load", tenantId });
       if (!active) return;
-      if (screen === 'workspaces') {
-        router.replace(setup.assistant && !setup.assistant.finished ? '/onboarding' : '/app/inbox');
+      if (screen === "workspaces") {
+        router.replace(
+          setup.assistant && !setup.assistant.finished
+            ? "/onboarding"
+            : "/app/inbox",
+        );
         return;
       }
       load({ ...setup, tenantId, business: match.tenants });
@@ -262,7 +393,7 @@ export function AuthGate({
       subscription.unsubscribe();
     };
   }, [screen, publicPage, router]);
-  if (publicPage) return <Credentials screen={screen} />;
+  if (publicPage) return <Credentials key={screen} screen={screen} />;
   if (error)
     return (
       <main className="centered">
@@ -276,8 +407,12 @@ export function AuthGate({
         </div>
       </main>
     );
-  if (screen === 'hq' && email !== null)
-    return email ? <HQ section={section || 'overview'} email={email} /> : <Credentials screen="hq" />;
+  if (screen === "hq" && email !== null)
+    return email ? (
+      <HQ section={section || "overview"} email={email} />
+    ) : (
+      <Credentials screen="hq" />
+    );
   if (create || state?.select)
     return (
       <div className="workspaceBg">
@@ -297,8 +432,10 @@ export function AuthGate({
                 className="choice"
                 key={i.id}
                 onClick={() =>
-                  api('workspace', { action: 'accept', id: i.id })
-                    .then((r) => location.assign('/app/inbox?workspace=' + r.tenant))
+                  api("workspace", { action: "accept", id: i.id })
+                    .then((r) =>
+                      location.assign("/app/inbox?workspace=" + r.tenant),
+                    )
                     .catch((e) => setError(issue(e)))
                 }
               >
@@ -309,7 +446,7 @@ export function AuthGate({
               <Link
                 key={m.tenant_id}
                 className="choice flexline"
-                href={'/app/inbox?workspace=' + m.tenant_id}
+                href={"/app/inbox?workspace=" + m.tenant_id}
               >
                 <Building2 />
                 {m.tenants.name}
@@ -318,7 +455,10 @@ export function AuthGate({
               </Link>
             ))}
             {pending.map((p) => (
-              <p key={p.id}>Setup invitation for {p.company}. Create the workspace to continue.</p>
+              <p key={p.id}>
+                Setup invitation for {p.company}. Create the workspace to
+                continue.
+              </p>
             ))}
             <button className="btn" onClick={() => start(true)}>
               Create a workspace
@@ -335,9 +475,18 @@ export function AuthGate({
     );
   if (connect)
     return (
-      <WhatsAppSetup tenantId={state.tenantId} email={email} page={page} onClose={() => location.reload()} />
+      <WhatsAppSetup
+        tenantId={state.tenantId}
+        email={email}
+        page={page}
+        onClose={() => location.reload()}
+      />
     );
-  if ((screen === 'onboarding' || (state.assistant && !state.assistant.finished)) && state.manage)
+  if (
+    (screen === "onboarding" ||
+      (state.assistant && !state.assistant.finished)) &&
+    state.manage
+  )
     return (
       <div className="workspaceBg">
         <header className="wrap flexline">
@@ -371,25 +520,40 @@ const icons = [
   Home,
   Shapes,
 ];
-const steps = ['Business', 'Structure', 'Goals', 'Knowledge', 'Assistant', 'Review'];
+const steps = [
+  "Business",
+  "Structure",
+  "Goals",
+  "Knowledge",
+  "Assistant",
+  "Review",
+];
 function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
   const [a, save] = useState(data?.assistant),
     [v, change] = useState<Profile>(
       a?.draft || {
-        ...profile(initialName || data?.business?.name, scenario(data?.business?.industry)[0]),
-        plan: initialName ? 'assisted' : 'self',
+        ...profile(
+          initialName || data?.business?.name,
+          scenario(data?.business?.industry)[0],
+        ),
+        plan: initialName ? "assisted" : "self",
       },
     );
   const [step, go] = useState(a?.finished ? 0 : a?.step || 0),
     [busy, wait] = useState(false),
-    [error, set] = useState('');
+    [error, set] = useState("");
   const row = scenario(v.industry);
-  function input(key: keyof Profile, label: string, area = false, required = false) {
+  function input(
+    key: keyof Profile,
+    label: string,
+    area = false,
+    required = false,
+  ) {
     const props = {
-      value: String(v[key] || ''),
+      value: String(v[key] || ""),
       onChange: (e: any) => change({ ...v, [key]: e.target.value }),
       required,
-      maxLength: key === 'knowledge' ? 9000 : 800,
+      maxLength: key === "knowledge" ? 9000 : 800,
     };
     return (
       <label>
@@ -398,7 +562,10 @@ function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
       </label>
     );
   }
-  function choices(key: 'structure' | 'goals' | 'languages' | 'tone' | 'plan' | 'whatsapp', items: string[]) {
+  function choices(
+    key: "structure" | "goals" | "languages" | "tone" | "plan" | "whatsapp",
+    items: string[],
+  ) {
     return (
       <div className="tiles">
         {items.map((s) => {
@@ -413,11 +580,19 @@ function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
               onClick={() =>
                 change({
                   ...v,
-                  [key]: Array.isArray(val) ? (on ? val.filter((x) => x !== s) : [...val, s]) : s,
+                  [key]: Array.isArray(val)
+                    ? on
+                      ? val.filter((x) => x !== s)
+                      : [...val, s]
+                    : s,
                 })
               }
             >
-              {s === 'assisted' ? 'Assisted Setup' : s === 'self' ? 'Self-Service' : s}{' '}
+              {s === "assisted"
+                ? "Assisted Setup"
+                : s === "self"
+                  ? "Self-Service"
+                  : s}{" "}
               {on && <Check size={16} />}
             </button>
           );
@@ -428,26 +603,30 @@ function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
   async function next(e: FormEvent) {
     e.preventDefault();
     wait(true);
-    set('');
+    set("");
     try {
       if (!data) {
-        const result = await api('workspace', { action: 'create', profile: v });
-        location.assign('/onboarding?workspace=' + result.id);
+        const result = await api("workspace", { action: "create", profile: v });
+        location.assign("/onboarding?workspace=" + result.id);
         return;
       }
-      if (step === 1 && !v.structure) throw Error('Select the option that describes your business.');
-      if (step === 2 && !v.goals.length) throw Error('Choose at least one goal.');
+      if (step === 1 && !v.structure)
+        throw Error("Select the option that describes your business.");
+      if (step === 2 && !v.goals.length)
+        throw Error("Choose at least one goal.");
       if (step === 4 && !validProfile(v))
-        throw Error('Select a language and complete your business information.');
-      const result = await api('workspace', {
-        action: 'save',
+        throw Error(
+          "Select a language and complete your business information.",
+        );
+      const result = await api("workspace", {
+        action: "save",
         profile: v,
         revision: a?.revision,
         step: step === 5 ? 5 : Math.min(4, step + 1),
         tenantId: data.tenantId,
       });
       save(result.assistant);
-      if (step === 5) location.assign('/app/settings');
+      if (step === 5) location.assign("/app/settings");
       else {
         go(step + 1);
         window.scrollTo(0, 0);
@@ -466,9 +645,9 @@ function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
             key={label}
             disabled={i >= step}
             onClick={() => go(i)}
-            aria-current={step === i ? 'step' : undefined}
+            aria-current={step === i ? "step" : undefined}
           >
-            <small>{step > i ? '✓' : '0' + (i + 1)}</small>
+            <small>{step > i ? "✓" : "0" + (i + 1)}</small>
             {label}
           </button>
         ))}
@@ -480,12 +659,12 @@ function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
         <h1>
           {
             [
-              'What kind of business do you run?',
-              'How do you work?',
-              'Where would you like help?',
-              'What should customers know?',
-              'How should your assistant reply?',
-              'Ready to review?',
+              "What kind of business do you run?",
+              "How do you work?",
+              "Where would you like help?",
+              "What should customers know?",
+              "How should your assistant reply?",
+              "Ready to review?",
             ][step]
           }
         </h1>
@@ -500,7 +679,9 @@ function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
                     type="button"
                     key={name}
                     aria-pressed={v.industry === name}
-                    onClick={() => change({ ...v, industry: name, structure: '' })}
+                    onClick={() =>
+                      change({ ...v, industry: name, structure: "" })
+                    }
                   >
                     <Icon size={20} />
                     {name}
@@ -508,13 +689,13 @@ function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
                 );
               })}
             </div>
-            {input('name', 'Business name', false, true)}
+            {input("name", "Business name", false, true)}
             <strong>How would you like to start?</strong>
-            {choices('plan', ['self', 'assisted'])}
+            {choices("plan", ["self", "assisted"])}
             <p className="muted">
-              {v.plan === 'self'
-                ? 'Set up independently and preview your replies.'
-                : 'A specialist will guide your connection and private testing.'}{' '}
+              {v.plan === "self"
+                ? "Set up independently and preview your replies."
+                : "A specialist will guide your connection and setup."}{" "}
               No payment is taken here.
             </p>
           </>
@@ -522,41 +703,46 @@ function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
         {step === 1 && (
           <>
             <b>{v.industry} structure</b>
-            {choices('structure', row[2].split('|'))}
+            {choices("structure", row[2].split("|"))}
             <b>What do you use today?</b>
-            {choices('whatsapp', [
-              'Personal WhatsApp',
-              'WhatsApp Business app',
-              'Cloud API',
-              'New number',
-              'Unsure',
+            {choices("whatsapp", [
+              "Personal WhatsApp",
+              "WhatsApp Business app",
+              "Cloud API",
+              "New number",
+              "Unsure",
             ])}
-            {input('phone', 'Business phone with country code')}
-            {input('website', 'Website')}
+            {input("phone", "Business phone with country code")}
+            {input("website", "Website")}
           </>
         )}
         {step === 2 && (
           <>
-            {choices('goals', capabilities)}
-            {input('questions', 'What should we ask a new customer?', true)}
-            <p className="muted">Orders and appointments are requests until a person confirms them.</p>
+            {choices("goals", capabilities)}
+            {input("questions", "What should we ask a new customer?", true)}
+            <p className="muted">
+              Orders and appointments are requests until a person confirms them.
+            </p>
           </>
         )}
         {step === 3 && (
           <>
-            {input('knowledge', row[3], true, true)}
-            {input('address', 'Locations or service area')}
-            {input('hours', 'Business hours and breaks', false, true)}
-            {input('timezone', 'Time zone')}
-            {input('holidays', 'Closures and holidays')}
-            <small>Include only public schedules and names you want the assistant to share. Leave out private contact details and patient information.</small>
+            {input("knowledge", row[3], true, true)}
+            {input("address", "Locations or service area")}
+            {input("hours", "Business hours and breaks", false, true)}
+            {input("timezone", "Time zone")}
+            {input("holidays", "Closures and holidays")}
+            <small>
+              Include only public schedules and names you want the assistant to
+              share. Leave out private contact details and patient information.
+            </small>
             {input(
-              'staff',
-              v.industry === 'Clinic'
-                ? v.structure === 'Single doctor'
-                  ? 'Doctor, specialty and consultation times'
-                  : 'List each doctor, specialty, location and schedule'
-                : 'Staff, locations and availability',
+              "staff",
+              v.industry === "Clinic"
+                ? v.structure === "Single doctor"
+                  ? "Doctor, specialty and consultation times"
+                  : "List each doctor, specialty, location and schedule"
+                : "Staff, locations and availability",
               true,
             )}
           </>
@@ -564,31 +750,34 @@ function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
         {step === 4 && (
           <>
             <b>Languages</b>
-            {choices('languages', ['English', 'Hindi', 'Telugu'])}
+            {choices("languages", ["English", "Hindi", "Telugu"])}
             <b>Tone</b>
-            {choices('tone', ['Warm and concise', 'Professional', 'Casual'])}
-            <p className="muted">Novera answers directly. A first greeting uses the business’s local time.</p>
-            {input('handoff', 'When should staff take over?', true, true)}
+            {choices("tone", ["Warm and concise", "Professional", "Casual"])}
+            <p className="muted">
+              Novera answers directly. A first greeting uses the business’s
+              local time.
+            </p>
+            {input("handoff", "When should staff take over?", true, true)}
           </>
         )}
         {step === 5 && (
           <>
             <p>
-              {v.name} · {v.structure} · {v.languages.join(', ')}
+              {v.name} · {v.structure} · {v.languages.join(", ")}
             </p>
             <p>{v.knowledge}</p>
             <p>
               {v.hours} · {v.timezone}
             </p>
-            <p>{v.goals.join(' · ')}</p>
-            {v.plan === 'self' ? (
+            <p>{v.goals.join(" · ")}</p>
+            {v.plan === "self" ? (
               <Chat
                 industry={v.industry}
                 name={v.name}
                 onAsk={async (question) =>
                   (
-                    await api('workspace', {
-                      action: 'preview',
+                    await api("workspace", {
+                      action: "preview",
                       tenantId: data.tenantId,
                       question,
                       revision: a.revision,
@@ -597,15 +786,20 @@ function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
                 }
               />
             ) : (
-              <p>Your specialist can help with Meta setup. Private testing is available after connection.</p>
+              <p>
+                Your specialist can help with Meta setup. Test your agent in Settings.
+              </p>
             )}
             <p className="muted">
-              You can connect WhatsApp in Settings. Only the owner can enable live replies.
+              You can connect WhatsApp in Settings. Only the owner can enable
+              live replies.
             </p>
           </>
         )}
         {a?.finished && (
-          <small>Saving changes pauses assistance until the owner reviews the new version.</small>
+          <small>
+            Saving changes pauses assistance until the owner reactivates Autopilot.
+          </small>
         )}
         {error && <p role="alert">{error}</p>}
         <div className="flexline">
@@ -615,7 +809,11 @@ function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
             </button>
           )}
           <button disabled={busy} className="btn">
-            {busy ? 'Saving…' : step === 5 ? 'Open workspace' : 'Save and continue'}
+            {busy
+              ? "Saving…"
+              : step === 5
+                ? "Open workspace"
+                : "Save and continue"}
             <ArrowRight size={16} />
           </button>
         </div>

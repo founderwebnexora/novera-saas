@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
-import { NextResponse } from 'next/server';
+import { deliverInbound } from '../../../worker/reply.ts';
+import { after, NextResponse } from 'next/server';
 import { decryptTenantToken } from '../../../../../../server/crypto.ts';
 import {
   normalizeMetaWebhookEntry,
@@ -8,6 +9,7 @@ import {
   type NormalizedWebhookAction,
 } from '../../../../../../server/metaWebhook.ts';
 
+export const maxDuration = 60;
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -91,9 +93,26 @@ async function persistInboundMessage(
     kind,
     received: new Date(received > 0 ? Math.min(received, Date.now()) : Date.now()),
     mobile: action.kind === 'mobile_echo',
-    demo: tenantId === process.env.NOVERA_DEMO_TENANT,
+    demo: process.env.ENABLE_WHATSAPP_DEMO === 'true' && tenantId === process.env.NOVERA_DEMO_TENANT,
   });
   if (error) throw Error('Could not capture incoming message.');
+  if (action.attachment) {
+    const result = await admin
+      .from('messages')
+      .update({ metadata: action.attachment })
+      .eq('tenant_id', tenantId)
+      .eq('wamid', action.wamid)
+      .eq('sender_type', action.kind === 'mobile_echo' ? 'human' : 'customer')
+      .eq('source', action.kind === 'mobile_echo' ? 'mobile_app_echo' : 'whatsapp_cloud');
+    if (result.error) throw Error('Media reference could not be saved.');
+  }
+  if (data && action.customerName)
+    await admin
+      .from('contacts')
+      .update({ full_name: action.customerName })
+      .eq('tenant_id', tenantId)
+      .eq('wa_id', action.conversationKey)
+      .eq('full_name', action.conversationKey);
   return data === true;
 }
 
@@ -226,7 +245,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ ten
           if (action.kind === 'mobile_echo_edit' || action.kind === 'mobile_echo_revoke') {
             const { data: msg, error } = await admin
               .from('messages')
-              .update({ body: action.kind === 'mobile_echo_edit' ? action.body : '[Deleted on phone]' })
+              .update(
+                action.kind === 'mobile_echo_edit'
+                  ? { body: action.body }
+                  : { body: '[Deleted on phone]', metadata: {} },
+              )
               .eq('tenant_id', tenant.tenant_id)
               .eq('source', 'mobile_app_echo')
               .eq('wamid', action.originalWamid)
@@ -243,6 +266,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ ten
           } else if (action.kind === 'inbound_message' || action.kind === 'mobile_echo') {
             if (await persistInboundMessage(admin, tenant.tenant_id, action)) processed += 1;
             else deduplicated += 1;
+            if (action.kind === 'inbound_message' && action.messageType === 'text' && action.wamid) {
+              const wamid = action.wamid;
+              after(async () => {
+                try {
+                  await deliverInbound(admin, tenant.tenant_id, wamid);
+                } catch {
+                  console.error('Queued WhatsApp reply needs worker recovery');
+                }
+              });
+            }
           } else if (action.kind === 'status_update') {
             await persistStatus(admin, tenant.tenant_id, action);
             processed += 1;

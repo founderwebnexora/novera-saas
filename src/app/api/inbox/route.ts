@@ -39,7 +39,7 @@ export async function GET(request: Request) {
       .limit(50)
       .overrideTypes<Array<{ id: string; mode: string }>, { merge: false }>();
   const fields =
-    'id,mode,last_message_preview,last_message_at,service_window_expires_at,unread_count,needs_response,contacts(full_name,wa_id,email,tags,ai_summary,profile_photo_url)';
+    'id,mode,lead_stage,assigned_member_id,last_message_preview,last_message_at,service_window_expires_at,unread_count,needs_response,contacts(id,created_at,full_name,wa_id,email,tags,ai_summary)';
   const current = await list(fields + ',human_until');
   const legacy = current.error?.code === '42703';
   const { data: conversations, error: conversationError } = legacy ? await list(fields) : current;
@@ -52,7 +52,7 @@ export async function GET(request: Request) {
   if (legacy) {
     const thread = await admin
       .from('messages')
-      .select('id,conversation_id,body,sender_type,message_type,created_at,delivery_status')
+      .select('id,conversation_id,body,sender_type,source,message_type,created_at,delivery_status')
       .eq('tenant_id', tenantId)
       .eq('conversation_id', selected)
       .order('created_at', { ascending: false })
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
   const [thread, jobs, draft] = await Promise.all([
     admin
       .from('messages')
-      .select('id,conversation_id,body,sender_type,message_type,created_at,delivery_status,is_test')
+      .select('id,conversation_id,body,sender_type,source,message_type,created_at,delivery_status,is_test,metadata')
       .eq('tenant_id', tenantId)
       .eq('conversation_id', selected)
       .order('created_at', { ascending: false })
@@ -89,7 +89,13 @@ export async function GET(request: Request) {
   if (thread.error) return NextResponse.json({ error: 'Could not load thread.' }, { status: 500 });
   return NextResponse.json({
     conversations,
-    messages: thread.data,
+    messages: thread.data?.map(({ metadata, ...m }) => ({
+      ...m,
+      media: !!metadata?.media_id,
+      filename: metadata?.filename,
+      latitude: metadata?.latitude,
+      longitude: metadata?.longitude,
+    })),
     toolActivity: jobs.data || [],
     suggestion:
       draft.data &&

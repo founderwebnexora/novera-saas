@@ -18,16 +18,34 @@ export async function POST(request: Request) {
   if (authError || !userData.user)
     return NextResponse.json({ error: 'Session is invalid or expired.' }, { status: 401 });
 
+  let file: File | null = null;
   let input: { tenantId?: string; conversationId?: string; body?: string };
   try {
-    input = (await request.json()) as typeof input;
+    if (request.headers.get('content-type')?.startsWith('multipart/form-data')) {
+      if (Number(request.headers.get('content-length')) > 4250000) return new Response(null, { status: 413 });
+      const f = await request.formData(),
+        part = f.get('file');
+      if (
+        !(part instanceof File) ||
+        !part.size ||
+        part.size > 4000000 ||
+        !['image/jpeg', 'image/png', 'application/pdf'].includes(part.type)
+      )
+        return NextResponse.json({ error: 'Choose a JPEG, PNG or PDF under 4 MB.' }, { status: 400 });
+      file = part;
+      input = {
+        tenantId: String(f.get('tenantId') || ''),
+        conversationId: String(f.get('conversationId') || ''),
+        body: String(f.get('body') || ''),
+      };
+    } else input = (await request.json()) as typeof input;
   } catch {
     return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
   }
   const tenantId = input.tenantId?.trim();
   const conversationId = input.conversationId?.trim();
-  const body = input.body?.trim();
-  if (!tenantId || !conversationId || !body || body.length > 4096)
+  const body = input.body?.trim() || '';
+  if (!tenantId || !conversationId || (!file && !body) || body.length > (file ? 1024 : 4096))
     return NextResponse.json({ error: 'Enter a message of 1 to 4096 characters.' }, { status: 400 });
 
   const { data: membership } = await admin
@@ -68,7 +86,8 @@ export async function POST(request: Request) {
     .from('whatsapp_integrations')
     .select('phone_number_id,encrypted_access_token,token_iv,token_auth_tag,token_key_version')
     .eq('tenant_id', tenantId)
-    .eq('webhook_subscribed', true).eq('health_status','healthy')
+    .eq('webhook_subscribed', true)
+    .eq('health_status', 'healthy')
     .maybeSingle();
   if (!integration)
     return NextResponse.json({ error: 'WhatsApp connection is not active.' }, { status: 409 });
@@ -79,11 +98,46 @@ export async function POST(request: Request) {
     keyVersion: integration.token_key_version,
   });
 
+  const version = process.env.META_GRAPH_API_VERSION || 'v25.0';
+  const kind = file ? (file.type === 'application/pdf' ? 'document' : 'image') : 'text';
+  let attachment: { id: string; caption?: string; filename?: string } | undefined;
+  if (file) {
+    const form = new FormData();
+    form.set('messaging_product', 'whatsapp');
+    form.set('type', file.type);
+    form.set('file', file);
+    const res = await fetch(
+      'https://graph.facebook.com/' +
+        version +
+        '/' +
+        encodeURIComponent(integration.phone_number_id) +
+        '/media',
+      {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token },
+        body: form,
+        redirect: 'error',
+        signal: AbortSignal.timeout(25000),
+      },
+    ).catch(() => null);
+    const uploaded = await res?.json().catch(() => null);
+    if (!res?.ok || !/^\d{1,32}$/.test(uploaded?.id))
+      return NextResponse.json({ error: 'WhatsApp could not upload this attachment.' }, { status: 502 });
+    attachment = {
+      id: String(uploaded.id),
+      caption: body || undefined,
+      filename: kind === 'document' ? file.name.slice(0, 120) : undefined,
+    };
+  }
+  const preview = body || '[' + kind + ']';
   const { error: takeover } = await admin
     .from('conversations')
-    .update({ mode: 'human_only' })
+    .update({ mode: 'human_only', human_until: null, prior_mode: null })
     .eq('tenant_id', tenantId)
-    .eq('id', conversationId);
+    .eq('id', conversationId)
+    .gt('service_window_expires_at', new Date().toISOString())
+    .select('id')
+    .single();
   if (takeover) return NextResponse.json({ error: 'Unable to take over this thread.' }, { status: 409 });
   const { data: savedMessage, error: insertError } = await admin
     .from('messages')
@@ -93,8 +147,9 @@ export async function POST(request: Request) {
       sender_type: 'human',
       sender_member_id: membership.id,
       source: 'whatsapp_cloud',
-      message_type: 'text',
-      body,
+      message_type: kind,
+      body: preview,
+      metadata: attachment ? { media_id: attachment.id, filename: attachment.filename } : {},
       delivery_status: 'queued',
     })
     .select('id,conversation_id,body,sender_type,message_type,created_at,delivery_status')
@@ -102,7 +157,6 @@ export async function POST(request: Request) {
   if (insertError || !savedMessage)
     return NextResponse.json({ error: 'Could not save the reply before sending.' }, { status: 500 });
 
-  const version = process.env.META_GRAPH_API_VERSION || 'v25.0';
   const metaResponse = await fetch(
     `https://graph.facebook.com/${version}/${encodeURIComponent(integration.phone_number_id)}/messages`,
     {
@@ -112,12 +166,19 @@ export async function POST(request: Request) {
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
         to: contact.wa_id,
-        type: 'text',
-        text: { preview_url: false, body },
+        type: kind,
+        [kind]: attachment || { preview_url: false, body },
       }),
       cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(20000),
     },
-  );
+  ).catch(() => null);
+  if (!metaResponse)
+    return NextResponse.json(
+      { error: 'Delivery uncertain. Check WhatsApp before retrying.' },
+      { status: 502 },
+    );
   const meta = (await metaResponse.json()) as {
     messages?: Array<{ id?: string }>;
     error?: { message?: string };
@@ -129,10 +190,7 @@ export async function POST(request: Request) {
       .update({ delivery_status: 'failed' })
       .eq('id', savedMessage.id)
       .eq('tenant_id', tenantId);
-    return NextResponse.json(
-      { error: meta.error?.message ?? 'Meta did not accept the WhatsApp reply.' },
-      { status: 502 },
-    );
+    return NextResponse.json({ error: 'Meta did not accept the WhatsApp reply.' }, { status: 502 });
   }
 
   const { data: sentMessage, error: updateError } = await admin
@@ -150,12 +208,14 @@ export async function POST(request: Request) {
   await admin
     .from('conversations')
     .update({
-      last_message_preview: body.slice(0, 240),
+      unread_count: 0,
+      last_message_preview: preview.slice(0, 240),
       last_message_at: sentMessage.created_at,
       needs_response: false,
       updated_at: new Date().toISOString(),
     })
     .eq('id', conversationId)
+    .lte('last_message_at', sentMessage.created_at)
     .eq('tenant_id', tenantId);
   return NextResponse.json({ message: sentMessage });
 }

@@ -27,13 +27,29 @@ import {
   Store,
   BriefcaseBusiness,
   MessageCircle,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import { industries, scenario, sample, demoCatalogue } from '../lib/business';
 import { api, issue } from '../lib/api';
-export function Logo() {
+export function Logo({ href = '/' }: { href?: string }) {
   return (
-    <Link href="/" className="word">
-      novera
+    <Link href={href} className="word" aria-label="Novera">
+      <svg
+        aria-hidden="true"
+        viewBox="38 30 978 180"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M52 195V112a67 67 0 0 1 134 0v83" />
+        <circle cx="303" cy="120" r="76" />
+        <path d="M399 44l71 152 70-152M710 120H557a76.5 76.5 0 1 1 153 0M557 120a76.5 76.5 0 0 0 139 44M755 195v-75a76 76 0 0 1 78-76" />
+        <circle cx="928" cy="120" r="73.5" />
+        <path d="M1001.5 120v75" />
+      </svg>
     </Link>
   );
 }
@@ -142,19 +158,20 @@ const services = [
   ['Human handoff', 'Pass requests to a person when a customer asks or the answer is uncertain.', Headphones],
 ] as const;
 export function ThemeSwitch() {
-  const [light, set] = useState(false);
-  useEffect(() => set(localStorage.getItem('appearance') === 'light'), []);
+  const [light, set] = useState(true);
+  useEffect(() => set(localStorage.getItem('appearance') !== 'dark'), []);
   return (
     <button
       className="themeSwitch"
-      aria-label="Switch colour theme"
+      aria-label={light ? 'Use dark mode' : 'Use light mode'}
+      title={light ? 'Dark mode' : 'Light mode'}
       aria-pressed={light}
       onClick={() => {
         localStorage.setItem('appearance', light ? 'dark' : 'light');
         set(!light);
       }}
     >
-      {light ? '◐ Dark mode' : '◑ Light mode'}
+      {light ? <Moon size={18} /> : <Sun size={18} />}
     </button>
   );
 }
@@ -378,7 +395,9 @@ export function Chat({
     wait(true);
     set((l) => [...l, q]);
     try {
-      const answer = onAsk ? await onAsk(q, log.filter((_, i) => i % 2 === 0).slice(-3)) : sample(industry, q);
+      const answer = onAsk
+        ? await onAsk(q, log.filter((_, i) => i % 2 === 0).slice(-3))
+        : sample(industry, q);
       set((l) => [...l, answer]);
     } catch (e) {
       set((l) => [...l, issue(e)]);
@@ -394,7 +413,13 @@ export function Chat({
         <small>{onAsk ? (demo ? 'Live AI' : 'Private preview') : 'Sample chat'}</small>
       </header>
       <div ref={list} aria-live="polite">
-        {!log.length && <p>{demo ? 'Ask about this sample business. Use fictional details only.' : 'Ask a question about your business. No message will be sent.'}</p>}
+        {!log.length && (
+          <p>
+            {demo
+              ? 'Ask about this sample business. Use fictional details only.'
+              : 'Ask a question about your business. No message will be sent.'}
+          </p>
+        )}
         {log.map((m, i) => (
           <span key={i}>{m}</span>
         ))}
@@ -415,9 +440,19 @@ export function Chat({
       {browse && demo && industry === 'Retail' && (
         <section className="demoShelf" aria-label="Sample flower catalogue">
           {demoCatalogue.map((product) => (
-            <button key={product.name} type="button" disabled={busy}
-              onClick={() => { toggleBrowse(false); void ask('Tell me about the ' + product.name); }}>
-              <span>{product.name}<small>{product.detail}</small></span>
+            <button
+              key={product.name}
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                toggleBrowse(false);
+                void ask('Tell me about the ' + product.name);
+              }}
+            >
+              <span>
+                {product.name}
+                <small>{product.detail}</small>
+              </span>
               <strong>₹{product.price}</strong>
             </button>
           ))}
@@ -457,7 +492,10 @@ export function Demo({
   const [live, enable] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/demo', { signal: controller.signal }).then(r => r.json()).then(configure).catch(() => {});
+    fetch('/api/demo', { signal: controller.signal })
+      .then((r) => r.json())
+      .then(configure)
+      .catch(() => {});
     return () => controller.abort();
   }, []);
   const [industry, set] = useState(initial || industries[0][0]),
@@ -489,8 +527,8 @@ export function Demo({
           Talk to <em>Novera.</em>
         </h2>
         <p>
-          Choose a sample business. Try a price check, a booking request or a staff handoff.
-          Orders and appointments are simulated.
+          Choose a sample business. Try a price check, a booking request or a staff handoff. Orders and
+          appointments are simulated.
         </p>
         <fieldset className="fields" disabled={busy}>
           <label>
@@ -522,50 +560,55 @@ export function Demo({
               />
             </label>
           )}
-          {(live || options.whatsapp) && <label>
-            Demo language
-            <select
-              value={language}
-              onChange={(e) => {
-                lang(e.target.value);
-                notice('');
-                link('');
-              }}
-            >
-              {['English', 'Telugu', 'Hindi'].map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </label>}
+          {(live || options.whatsapp) && (
+            <label>
+              Demo language
+              <select
+                value={language}
+                onChange={(e) => {
+                  lang(e.target.value);
+                  notice('');
+                  link('');
+                }}
+              >
+                {['English', 'Telugu', 'Hindi'].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+          )}
         </fieldset>
-        {options.ai && <div className="stack">
-          <button type="button" className="btn" aria-pressed={live} onClick={() => enable(!live)}>
-            {live ? 'Return to sample chat' : 'Try live AI'}
-          </button>
-          <small>Live chat sends your questions to OpenAI. Use fictional details only.</small>
-        </div>}
-        {options.whatsapp && (url ? (
+        {options.ai && (
           <div className="stack">
-            <input
-              readOnly
-              aria-label="Shareable WhatsApp link"
-              onFocus={(e) => e.target.select()}
-              value={url}
-            />
-            <a className="btn" target="_blank" rel="noreferrer" href={url}>
-              Open WhatsApp <ArrowUpRight size={16} />
-            </a>
-            <small>Send the prefilled message. This link expires in 15 minutes.</small>
-            <button className="link" onClick={() => link('')}>
-              Start over
+            <button type="button" className="btn" aria-pressed={live} onClick={() => enable(!live)}>
+              {live ? 'Return to sample chat' : 'Try live AI'}
             </button>
+            <small>Live chat sends your questions to OpenAI. Use fictional details only.</small>
           </div>
-        ) : (
-          <button className="btn" disabled={busy} onClick={launch}>
-            <MessageCircle size={19} />
-            {busy ? 'Preparing…' : 'Try on WhatsApp'}
-          </button>
-        ))}{' '}
+        )}
+        {options.whatsapp &&
+          (url ? (
+            <div className="stack">
+              <input
+                readOnly
+                aria-label="Shareable WhatsApp link"
+                onFocus={(e) => e.target.select()}
+                value={url}
+              />
+              <a className="btn" target="_blank" rel="noreferrer" href={url}>
+                Open WhatsApp <ArrowUpRight size={16} />
+              </a>
+              <small>Send the prefilled message. This link expires in 15 minutes.</small>
+              <button className="link" onClick={() => link('')}>
+                Start over
+              </button>
+            </div>
+          ) : (
+            <button className="btn" disabled={busy} onClick={launch}>
+              <MessageCircle size={19} />
+              {busy ? 'Preparing…' : 'Try on WhatsApp'}
+            </button>
+          ))}{' '}
         {error && <p role="alert">{error}</p>}{' '}
         {!lead && (
           <Link className="textlink" href="/book-demo">
@@ -573,10 +616,24 @@ export function Demo({
           </Link>
         )}
       </div>
-      <Chat key={JSON.stringify([industry, language, name, lead, live])} demo name={name} industry={industry}
-        onAsk={live ? async (question, previous) =>
-          (await api('demo', { action: 'chat', industry, language, name, lead, question, previous }, !lead)).reply
-          : undefined} />
+      <Chat
+        key={JSON.stringify([industry, language, name, lead, live])}
+        demo
+        name={name}
+        industry={industry}
+        onAsk={
+          live
+            ? async (question, previous) =>
+                (
+                  await api(
+                    'demo',
+                    { action: 'chat', industry, language, name, lead, question, previous },
+                    !lead,
+                  )
+                ).reply
+            : undefined
+        }
+      />
     </section>
   );
 }

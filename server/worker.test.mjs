@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { encryptTenantToken } from './crypto.ts';
+import { deliverInbound } from '../src/app/api/worker/reply.ts';
+import {database} from '../src/lib/backend.ts';
 import { POST } from '../src/app/api/worker/route.ts';
 import { profile, capabilities } from '../src/lib/business.ts';
 import { randomBytes } from 'node:crypto';
@@ -21,6 +23,7 @@ Object.assign(process.env, {
 const key = encryptTenantToken('only-this-tenant-credential');
 const published = { ...profile('Example', 'Retail'), goals: capabilities, privateField: 'private-test-value' };
 const session = crypto.randomUUID();
+let inboundLease=null, sends=0;
 let demo = false, expired = false;
 let mode = 'normal',
   human = false,
@@ -58,6 +61,7 @@ globalThis.fetch = async (source, init) => {
     });
   }
   if (u.hostname === 'graph.facebook.com') {
+    sends++;
     assert.equal(b.to, '919999999999');
     assert.equal(new Headers(init.headers).get('authorization'), 'Bearer only-this-tenant-credential');
     assert.ok(u.pathname.endsWith('/1234/messages'));
@@ -68,6 +72,22 @@ globalThis.fetch = async (source, init) => {
     return ok({ messages: [{ id: 'receipt' }] });
   }
   assert.equal(u.hostname, 'fixture.invalid');
+  if (path==='messages' && u.searchParams.has('wamid')) {
+    assert.equal(u.searchParams.get('tenant_id'),'eq.'+t);
+    assert.equal(u.searchParams.get('sender_type'),'eq.customer');
+    return ok([{id:mid}]);
+  }
+  if (path==='background_jobs' && u.searchParams.has('job_type')){
+    assert.equal(u.searchParams.get('tenant_id'),'eq.'+t);
+    assert.equal(u.searchParams.get('message_id'),'eq.'+mid);
+    assert.equal(u.searchParams.get('job_type'),'eq.reply');
+    if(init.method==='GET')return ok([{id:job,attempts:0,max_attempts:5,status:'queued',next_retry_at:new Date().toISOString()}]);
+    assert.equal(u.searchParams.get('status'),'eq.queued');
+    assert.equal(u.searchParams.get('attempts'),'eq.0');
+    if(inboundLease)return ok([]);
+    inboundLease=b.lease;
+    return ok({tenant_id:t,conversation_id:c,id:job,message_id:mid,payload:{},created_at:new Date().toISOString(),max_attempts:5,...b});
+  }
   if (path === 'claim_reply')
     return ok([
       {
@@ -97,7 +117,7 @@ globalThis.fetch = async (source, init) => {
     ]);
   }
   if (path === 'reserve_reply') {
-    assert.equal(b.token, lease);
+    assert.equal(b.token, inboundLease || lease);
     return ok(block ? null : 'outbound');
   }
   if (path === 'demo_sessions') {
@@ -114,7 +134,7 @@ globalThis.fetch = async (source, init) => {
   }
   if (path === 'background_jobs') {
     assert.equal(b.status, 'succeeded');
-    assert.equal(u.searchParams.get('lease'), 'eq.' + lease);
+    assert.equal(u.searchParams.get('lease'), 'eq.' + (inboundLease || lease));
     return ok(null);
   }
   if (init.method === 'POST') {
@@ -173,7 +193,7 @@ await run();
 assert.ok(!events.includes('responses') && !events.includes('reserve_reply'));
 mode = 'drafts';
 await run();
-assert.ok(events.includes('ai_suggestions') && !events.includes('reserve_reply'));
+assert.ok(!events.includes('responses') && !events.includes('ai_suggestions') && !events.includes('reserve_reply'));
 mode = 'limited';
 assert.ok(await run());
 mode = 'normal';
@@ -191,8 +211,11 @@ ask = 'Black shirts?';
 products = [999];
 await run();
 assert.ok(!events.includes('reserve_reply'));
-demo = true;
 process.env.NOVERA_DEMO_TENANT = t;
+process.env.ENABLE_WHATSAPP_DEMO = 'false';
+products = [1];
+assert.ok(await run());
+demo = true;
 process.env.ENABLE_WHATSAPP_DEMO = 'false';
 await run();
 assert.ok(!events.includes('responses') && !events.includes('reserve_reply'));
@@ -207,5 +230,18 @@ await run();
 assert.ok(!events.includes('responses') && !events.includes('reserve_reply'));
 console.log('Passed isolated WhatsApp demo context, expiry and disabled delivery');
 console.log(
-  'Passed simulated tenant worker, catalogue, draft-only, limited, pause, takeover, invalid product and stale send tests',
+  'Passed simulated tenant worker, catalogue, disabled legacy drafts, limited, pause, takeover, invalid product and stale send tests',
 );
+
+demo=false;
+process.env.ENABLE_WHATSAPP_DEMO='false';
+ask='Black shirts?';
+reply='One black shirt for ₹500.';
+products=[1];
+events=[];
+sends=0;
+await Promise.all([deliverInbound(database(),t,'inbound'),deliverInbound(database(),t,'inbound')]);
+assert.equal(sends,1,events.join(','));
+assert.equal(events.filter(x=>x==='reserve_reply').length,1);
+assert(!events.includes('claim_reply'));
+console.log('Passed duplicate webhook delivery and tenant-specific job claim');

@@ -2,15 +2,35 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, issue } from '../../lib/api';
-import { milestones } from '../../lib/business';
+import { Availability } from './Availability';
+import { ProfileEditor } from './ProfileEditor';
+import {
+  Building2,
+  FileText,
+  Users,
+  Power,
+  Clock3,
+  Phone,
+  CalendarDays,
+  LifeBuoy,
+  ChevronRight,
+} from 'lucide-react';
+import { milestones, type Profile } from '../../lib/business';
 import { Chat } from '../Site';
-export function Settings({ setup, connect }: { setup: any; connect: () => void }) {
+export function Settings({
+  setup,
+  connect,
+  onAssistant,
+}: {
+  setup: any;
+  connect: () => void;
+  onAssistant?: (a: any) => void;
+}) {
   const { tenantId, wa, manage, owner, business } = setup;
   const [a, set] = useState(setup.assistant),
     [msg, notice] = useState(''),
     [busy, wait] = useState(false),
-    [tester, phone] = useState(''),
-    [approved, agree] = useState(false);
+    [previewing, preview] = useState(false);
   async function run(action: string, extra: object) {
     notice('');
     wait(true);
@@ -18,186 +38,353 @@ export function Settings({ setup, connect }: { setup: any; connect: () => void }
       const r = await api('workspace', { action, tenantId, revision: a?.revision, ...extra });
       if (r.assistant) {
         set(r.assistant);
-        agree(false);
+        onAssistant?.(r.assistant);
       }
-      notice(
-        action === 'load'
-          ? 'Test status refreshed.'
-          : action === 'support'
-            ? 'Your request is with support.'
-            : 'Changes saved.',
-      );
+      notice(action === 'support' ? 'Your request is with support.' : 'Changes saved.');
     } catch (e) {
       notice(issue(e));
     } finally {
       wait(false);
     }
   }
+
+  const ready = !!a?.finished && manage && !setup.legacy;
+  const [view, select] = useState(() =>
+    typeof window !== 'undefined' && location.search.includes('calendar=') ? 'Calendar' : 'Activation',
+  );
+  useEffect(() => {
+    if (sessionStorage.getItem('prefProfile')) {
+      sessionStorage.removeItem('prefProfile');
+      select('Business profile');
+      notice('Profile saved. Test your changes to activate Autopilot.');
+    }
+  }, []);
+  const [editing, edit] = useState(false);
+  const groups = [
+    {
+      label: 'Business',
+      items: [
+        ['Business profile', Building2, ready],
+        ['Business rules', FileText, ready],
+        ['Team access', Users, owner && !setup.legacy],
+      ],
+    },
+    {
+      label: 'AI agent',
+      items: [
+        ['Activation', Power, ready],
+
+        ['Availability', Clock3, ready],
+      ],
+    },
+    {
+      label: 'Integrations',
+      items: [
+        ['WhatsApp', Phone, true],
+        ['Calendar', CalendarDays, manage && !setup.legacy],
+      ],
+    },
+    { label: 'Help', items: [['Support', LifeBuoy, true]] },
+  ].map((g) => ({ ...g, items: g.items.filter((i) => i[2]) as [string, typeof Power, boolean][] }));
+  const page = groups.some((g) => g.items.some((i) => i[0] === view)) ? view : 'WhatsApp';
+  const go = (name: string) => {
+    if (
+      page === 'Business profile' &&
+      name !== page &&
+      document.querySelector('.prefEditor[data-dirty=true]') &&
+      !confirm('Discard unsaved profile changes?')
+    )
+      return;
+    select(name);
+    notice('');
+
+    document.querySelector('.deskBody')?.scrollTo(0, 0);
+  };
+  const tested = a?.tested === a?.revision;
+  const connected = wa?.health_status === 'healthy' && wa.webhook_subscribed;
+  const blocked = setup.demoOnly
+    ? 'This number is reserved for sales demos.'
+    : !owner
+      ? 'Only the workspace owner can activate Autopilot.'
+      : !connected
+        ? 'Connect and verify WhatsApp first.'
+        : a?.draft?.industry === 'Clinic'
+          ? 'Automatic replies are unavailable for clinics.'
+          : !setup.allowAutopilot
+            ? 'Autopilot is disabled on this server. Ask Novera support to enable it.'
+            : !tested
+              ? 'Send a preview question to unlock Autopilot.'
+              : '';
+  const descriptions: Record<string, string> = {
+    'Business profile': 'Keep your public details and opening hours up to date.',
+    'Business rules': 'Manage what your agent knows, asks and hands over to staff.',
+    Activation: 'Try a customer question here. Preview replies stay in this dashboard.',
+
+    Availability: 'Set temporary pauses or limit when your agent replies.',
+    WhatsApp: 'Manage the number used for customer conversations.',
+    Calendar: 'Connect your team’s calendar for appointment scheduling.',
+    'Team access': 'Invite teammates and manage workspace permissions.',
+    Support: 'Send a request to the Novera team.',
+  };
+
+  const active = groups.find((g) => g.items.some((i) => i[0] === page))!;
+  const Icon = active.items.find((i) => i[0] === page)![1];
   return (
-    <div className="stack">
-      <div className="flexline">
-        <h2>{business.name}</h2>
-        <Link href="/workspaces?new" className="link">
-          + New workspace
+    <div className="preferences">
+      <div className="prefCrumb">
+        <Link href="/app/inbox" aria-label="Back to inbox">
+          ←
         </Link>
+        Settings <ChevronRight size={14} /> <strong>{page}</strong>
       </div>
-      {manage && !setup.legacy && <Google tenantId={tenantId} />}
-      {owner && !setup.legacy && <Team tenantId={tenantId} />}
-      {setup.setup && (
-        <section className="sheet stack">
-          <h3>Assisted setup · {milestones[setup.setup.step]}</h3>
-          <progress value={setup.setup.step} max={6} />
-        </section>
-      )}
-      <section className="sheet flexline">
-        <div>
-          <h3>WhatsApp Business</h3>
-          <p className="muted">
-            {wa
-              ? [wa.display_phone_number, wa.health_status].join(' · ')
-              : 'Connect your number to receive messages.'}
-          </p>
-        </div>
-        {manage && (
-          <button className="btn small" onClick={connect}>
-            {wa ? 'Manage connection' : 'Connect WhatsApp'}
-          </button>
+      <nav aria-label="Settings groups">
+        {groups.map(
+          (g) =>
+            g.items.length > 0 && (
+              <button
+                key={g.label}
+                aria-current={active === g ? 'page' : undefined}
+                onClick={() => go(g.items[0][0])}
+              >
+                {g.label}
+              </button>
+            ),
         )}
-      </section>
-      {manage && (
-        <section className="sheet stack">
-          <div className="flexline">
-            <h3>Assistant · {a?.deployment || 'off'}</h3>
-            <Link className="link" href="/onboarding">
-              {a ? 'Edit business and AI rules' : 'Personalize your assistant'} →
-            </Link>
+      </nav>
+      {active.items.length > 1 && (
+        <div className="prefTabs">
+          {active.items.map(([label]) => (
+            <button key={label} aria-current={page === label ? 'page' : undefined} onClick={() => go(label)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="prefContent stack">
+        <header>
+          <div>
+            <Icon size={22} />
           </div>
-          {a && (
-            <>
-              <p className="muted">
-                Version {a.revision} · {a.draft.languages.join(', ')} ·{' '}
-                {a.tested === a.revision ? 'Tested' : 'Test this draft before approval'}
-              </p>
-              <details>
-                <summary>Review knowledge and policies</summary>
-                <dl>
-                  {Object.entries(a.draft).map(([k, v]) => (
-                    <div className="row" key={k}>
-                      <b>{k}</b> {String(v)}
-                    </div>
-                  ))}
-                </dl>
-              </details>
-              {a.draft.plan === 'self' && (
-                <Chat
-                  name={a.draft.name}
-                  industry={a.draft.industry}
-                  onAsk={async (question) => {
-                    const r = await api('workspace', {
+          <section>
+            <h2>{page}</h2>
+            <p>{descriptions[page]}</p>
+          </section>
+        </header>
+        {page === 'Business profile' && <ProfileEditor key={a.revision} a={a} save={save} />}
+        {page === 'Business rules' && (
+          <>
+            <button className="ruleFile" onClick={() => edit(true)}>
+              <FileText size={24} />
+              <span>
+                <b>Business rules</b>
+                <small>
+                  {a.draft.languages.join(', ')} · {tested ? 'Tested' : 'Needs a test'}
+                </small>
+              </span>
+              <ChevronRight size={18} />
+            </button>
+            {editing && <ProfileEditor rules a={a} save={save} close={() => edit(false)} />}
+          </>
+        )}
+        {page === 'Team access' && <Team tenantId={tenantId} />}
+        {page === 'Calendar' && <Google tenantId={tenantId} />}
+        {page === 'WhatsApp' && (
+          <>
+            {' '}
+            <section className="sheet flexline">
+              <div>
+                <h3>WhatsApp Business</h3>
+                <p className="muted">
+                  {wa
+                    ? [wa.display_phone_number, wa.health_status].join(' · ')
+                    : 'Connect your number to receive messages.'}
+                </p>
+              </div>
+              {manage && (
+                <button className="btn small" onClick={connect}>
+                  {wa ? 'Manage connection' : 'Connect WhatsApp'}
+                </button>
+              )}
+            </section>
+            {manage && wa && <MobileSync key={tenantId} tenantId={tenantId} />}
+            {!a && !setup.legacy && manage && <Link href="/onboarding">Set up your assistant →</Link>}
+          </>
+        )}
+        {page === 'Availability' && <Availability setup={setup} expanded />}
+        {page === 'Support' && (
+          <>
+            <form
+              className="sheet stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run('support', { topic: new FormData(e.currentTarget).get('topic') });
+              }}
+            >
+              <label>
+                Contact support
+                <textarea
+                  name="topic"
+                  maxLength={1000}
+                  required
+                  placeholder="Keep private information out of support requests."
+                />
+              </label>
+              <button className="btn small" disabled={busy}>
+                Request help
+              </button>
+            </form>
+            <Link className="link" href="/workspaces?new">
+              Create another workspace →
+            </Link>
+          </>
+        )}
+
+        {page === 'Activation' && (
+          <>
+            <section className="sheet stack activationPanel">
+              <div className="flexline">
+                <h3>Autopilot</h3>
+                <span className="prefTag">
+                  {a.deployment === 'autopilot' ? 'Enabled' : tested ? 'Tested' : 'Off'}
+                </span>
+              </div>
+              {a.deployment === 'autopilot' && (
+                <>
+                  <p>
+                    New conversations follow your agent schedule. Existing manual chats stay manual until you
+                    enable them individually.
+                  </p>
+                  <button
+                    className="btn secondary"
+                    disabled={busy || previewing}
+                    onClick={() => run('deploy', { mode: 'off' })}
+                  >
+                    Turn off Autopilot
+                  </button>
+                </>
+              )}
+              {a.deployment === 'test' && Date.parse(a.test_until) > Date.now() && (
+                <p>
+                  Activating Autopilot will end the current test and allow automatic replies to new customers.
+                </p>
+              )}
+              <Chat
+                key={a.revision}
+                industry={a.draft.industry}
+                name={a.draft.name}
+                onAsk={async (question) => {
+                  preview(true);
+                  notice('');
+                  try {
+                    const result = await api('workspace', {
                       action: 'preview',
                       tenantId,
                       revision: a.revision,
                       question,
                     });
-                    if (!r.handoff) set({ ...a, tested: a.revision });
-                    return r.reply;
-                  }}
-                />
-              )}
-              {owner && (
+                    if (result.handoff) {
+                      notice(
+                        'This question needs a team member. Try asking about your services or opening hours.',
+                      );
+                    } else {
+                      set((current: any) =>
+                        current.revision === a.revision ? { ...current, tested: a.revision } : current,
+                      );
+                    }
+                    return result.reply;
+                  } finally {
+                    preview(false);
+                  }
+                }}
+              />
+              {a.deployment !== 'autopilot' && (
                 <>
-                  <label>
-                    Private tester’s WhatsApp number, including country code
-                    <input value={tester} onChange={(e) => phone(e.target.value)} />
-                  </label>
-                  <p className="muted">
-                    Test for 30 minutes. Only this sender gets automated test replies. Other chats stay
-                    manual. Use a separate phone with consent.
-                  </p>
-                  <button
-                    disabled={busy || !tester}
-                    className="btn secondary"
-                    onClick={() => run('deploy', { mode: 'test', tester })}
-                  >
-                    Start private test
-                  </button>
-                  {a.deployment === 'test' && (
-                    <div className="row stack" role="status">
-                      <p>
-                        {a.tested === a.revision
-                          ? 'Test reply sent. Review the conversation before approving.'
-                          : Date.parse(a.test_until) > Date.now()
-                            ? 'Send a question from the tester’s phone to your connected WhatsApp number.'
-                            : 'The test window has closed. Start a new test to try again.'}
-                      </p>
-                      <button className="link" disabled={busy} onClick={() => run('load', {})}>
-                        Refresh test status
-                      </button>
-                    </div>
+                  {blocked ? (
+                    <p role="status">{blocked}</p>
+                  ) : (
+                    <p>
+                      Ready to go live on {wa.display_phone_number || 'your connected number'}. New chats will
+                      receive automatic replies during agent availability. Existing manual chats stay manual.
+                    </p>
                   )}
-                  <label>
-                    <input
-                      type="checkbox"
-                      disabled={a.tested !== a.revision}
-                      checked={approved}
-                      onChange={(e) => agree(e.target.checked)}
-                    />{' '}
-                    I’ve tested version {a.revision} and approve these replies. Copilot drafts replies.
-                    Autopilot sends them.
-                  </label>
-                  <div className="actions">
-                    {(setup.allowAutopilot && a.draft.industry !== 'Clinic'
-                      ? ['copilot', 'autopilot']
-                      : ['copilot']
-                    ).map((mode) => (
-                      <button
-                        className="btn small"
-                        key={mode}
-                        disabled={!approved || busy || a.tested !== a.revision}
-                        onClick={() => run('deploy', { mode, approve: approved })}
-                      >
-                        Enable {mode}
-                      </button>
-                    ))}
-                  </div>
+                  {tested && owner && (
+                    <button
+                      className="btn"
+                      disabled={busy || previewing || !!blocked}
+                      onClick={() => run('deploy', { mode: 'autopilot', approve: true })}
+                    >
+                      {busy ? 'Activating…' : 'Activate Autopilot'}
+                    </button>
+                  )}
+                  {a.deployment === 'test' && Date.parse(a.test_until) > Date.now() && (
+                    <button
+                      className="link"
+                      disabled={busy || previewing}
+                      onClick={() => run('deploy', { mode: 'off' })}
+                    >
+                      Stop test replies
+                    </button>
+                  )}
                 </>
               )}
-              {a.deployment !== 'off' && (
-                <button className="link" disabled={busy} onClick={() => run('deploy', { mode: 'off' })}>
-                  Pause all AI replies
+              {msg && <p role="status">{msg}</p>}
+            </section>
+            <section className="sheet stack">
+              {[
+                [connected ? 'Connected' : 'Connect number', 'WhatsApp'],
+                ['Edit', 'Business rules'],
+                [
+                  a.availability === 'normal'
+                    ? Object.keys(a.weekly || {}).length
+                      ? 'Custom'
+                      : '24/7'
+                    : 'Check schedule',
+                  'Availability',
+                ],
+              ].map(([value, label]) => (
+                <button key={label} className="prefRow" onClick={() => go(label)}>
+                  {label}
+                  <span>{value}</span>
+                  <ChevronRight size={16} />
                 </button>
-              )}
-            </>
-          )}
-        </section>
-      )}
-      <form
-        className="sheet stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run('support', { topic: new FormData(e.currentTarget).get('topic') });
-        }}
-      >
-        <label>
-          Contact support
-          <textarea
-            name="topic"
-            maxLength={1000}
-            required
-            placeholder="Keep private information out of support requests."
-          />
-        </label>
-        <button className="btn small" disabled={busy}>
-          Request help
-        </button>
-      </form>
-      {msg && (
-        <button className="toast" role="status" onClick={() => notice('')}>
-          {msg} ×
-        </button>
-      )}
+              ))}
+            </section>
+            {setup.setup && (
+              <section className="sheet stack">
+                <h3>Assisted setup · {milestones[setup.setup.step]}</h3>
+                <progress value={setup.setup.step} max={6} />
+              </section>
+            )}
+          </>
+        )}
+        {page !== 'Activation' && msg && <p role="status">{msg}</p>}
+      </div>
     </div>
   );
+  async function save(v: Profile) {
+    const result = await api('workspace', {
+      action: 'save',
+      tenantId,
+      revision: a.revision,
+      profile: v,
+      step: 5,
+      settings: true,
+    });
+    if (page === 'Business profile' && result.assistant.revision !== a.revision) {
+      sessionStorage.setItem('prefProfile', 'yes');
+      location.reload();
+      return;
+    }
+    set(result.assistant);
+    onAssistant?.(result.assistant);
+
+    edit(false);
+    notice(
+      result.assistant.revision === a.revision
+        ? 'No changes.'
+        : 'Saved. Test your changes to activate Autopilot.',
+    );
+  }
 }
 export function Pipeline({ rows, tenantId }: { rows: any[]; tenantId: string }) {
   const [list, set] = useState(rows),
@@ -420,7 +607,7 @@ function Team({ tenantId }: { tenantId: string }) {
     void manage('team');
   }, [tenantId]);
   return (
-    <details className="sheet">
+    <details className="sheet" open>
       <summary>Team and permissions</summary>
       {data &&
         [...data.members, ...data.invites].map((r) => (
@@ -491,7 +678,7 @@ function Google({ tenantId }: { tenantId: string }) {
     else void run('status');
   }, []);
   return (
-    <details className="sheet" open={(state?.connected && !state.selected) || undefined}>
+    <details className="sheet" open>
       <summary>Google Calendar · {state?.connected ? 'Connected' : 'Optional'}</summary>
       <div className="stack">
         <p className="muted">
@@ -796,6 +983,43 @@ export function ServiceList({
           </p>
         )}
       </div>
+    </section>
+  );
+}
+
+function MobileSync({ tenantId }: { tenantId: string }) {
+  const [status, set] = useState('Checking mobile sync…'),
+    [checking, wait] = useState(false);
+  async function check() {
+    wait(true);
+    try {
+      const { linked, subscribed } = await api('workspace', { action: 'mobileSync', tenantId });
+      set(
+        linked === false
+          ? 'This number is not connected to the WhatsApp Business app.'
+          : subscribed === false
+            ? 'In the Meta App Dashboard, subscribe to smb_message_echoes under WhatsApp webhook fields. Then send a new reply from your phone.'
+            : linked && subscribed
+              ? 'Mobile sync is configured. Send a new reply from your phone to verify delivery.'
+              : 'Could not verify mobile sync with Meta.',
+      );
+    } catch {
+      set('Mobile sync check failed. Try again.');
+    } finally {
+      wait(false);
+    }
+  }
+  useEffect(() => {
+    void check();
+  }, [tenantId]);
+  return (
+    <section className="sheet stack">
+      <h3>Replies from your phone</h3>
+      <p role="status">{status}</p>
+      <p>When Novera receives a phone reply, it pauses the agent in that chat.</p>
+      <button className="link" disabled={checking} onClick={check}>
+        {checking ? 'Checking…' : 'Check again'}
+      </button>
     </section>
   );
 }

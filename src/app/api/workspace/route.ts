@@ -1,5 +1,7 @@
+import { decryptTenantToken } from '../../../../server/crypto';
+import { graphUrl, tenantToken } from '../../../../server/catalogue';
 import { safeText } from '../../../lib/novera-ai-instructions';
-import { clean, member, phone, endpoint, read, uuid, requireThat, quota, fail } from '../../../lib/backend';
+import { clean, member, endpoint, read, uuid, requireThat, quota, fail } from '../../../lib/backend';
 import { validProfile, profile, scenario, capabilities, type Profile } from '../../../lib/business';
 import { google, checkFree, syncBooking } from '../../../lib/google';
 import { answer } from '../../../lib/assistant';
@@ -66,6 +68,166 @@ export const POST = endpoint(async ({ user, b, db }) => {
   }
   const m = await member(db, user, t);
   const manage = ['owner', 'admin'].includes(m.role);
+  if (action === 'mobileSync') {
+    requireThat(manage);
+    await quota(db, 'mobileSync:' + t, 30, 60);
+    const r = await read(
+      db
+        .from('whatsapp_integrations')
+        .select(
+          'meta_app_id,phone_number_id,encrypted_app_secret,app_secret_iv,app_secret_auth_tag,encrypted_access_token,token_iv,token_auth_tag,token_key_version',
+        )
+        .eq('tenant_id', t)
+        .single(),
+    );
+    requireThat(/^\d+$/.test(r.meta_app_id) && /^\d+$/.test(r.phone_number_id));
+    const secret = decryptTenantToken({
+      ciphertext: r.encrypted_app_secret,
+      iv: r.app_secret_iv,
+      authTag: r.app_secret_auth_tag,
+      keyVersion: r.token_key_version,
+    });
+    const get = async (path: string, token: string) => {
+      const response = await fetch(graphUrl(path), {
+        headers: { Authorization: 'Bearer ' + token },
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+      });
+      return response.ok ? response.json() : null;
+    };
+    const [apps, phone] = await Promise.all([
+      get(r.meta_app_id + '/subscriptions', r.meta_app_id + '|' + secret),
+      get(r.phone_number_id + '?fields=is_on_biz_app', tenantToken(r)),
+    ]);
+    const wa = apps?.data?.find((item: any) => item.object === 'whatsapp_business_account');
+    return {
+      linked: phone?.is_on_biz_app ?? null,
+      subscribed: apps?.data
+        ? !!(wa?.active && wa.fields?.some((f: any) => (f.name || f) === 'smb_message_echoes'))
+        : null,
+    };
+  }
+  if (action === 'readThread') {
+    await read(
+      db
+        .from('conversations')
+        .update({ unread_count: 0 })
+        .eq('tenant_id', t)
+        .eq('id', uuid(b.id))
+        .eq('last_message_at', clean(b.at))
+        .eq('unread_count', Number(b.count)),
+    );
+    return;
+  }
+  if (action === 'threadInfo' || action === 'summary' || action === 'assist') {
+    const id = uuid(b.id);
+    const c = await read(
+      db
+        .from('conversations')
+        .select('contact_id,assigned_member_id')
+        .eq('id', id)
+        .eq('tenant_id', t)
+        .single(),
+    );
+    if (action === 'threadInfo') {
+      const [agent, bookings, notes] = await Promise.all([
+        c.assigned_member_id
+          ? read(
+              db
+                .from('tenant_memberships')
+                .select('display_name')
+                .eq('tenant_id', t)
+                .eq('id', c.assigned_member_id)
+                .maybeSingle(),
+            )
+          : null,
+        read(
+          db
+            .from('bookings')
+            .select('id,status,starts_at')
+            .eq('tenant_id', t)
+            .eq('contact_id', c.contact_id)
+            .order('starts_at', { ascending: false })
+            .limit(8),
+        ),
+        read(
+          db
+            .from('internal_notes')
+            .select('id,content,created_at')
+            .eq('tenant_id', t)
+            .eq('conversation_id', id)
+            .order('created_at', { ascending: false })
+            .limit(50),
+        ),
+      ]);
+      return { agent: agent?.display_name, bookings, notes };
+    }
+    const a = await read(
+      db.from('assistants').select('published,draft,finished,deployment').eq('tenant_id', t).single(),
+    );
+    const settings = a.deployment !== 'off' && a.published ? a.published : manage ? a.draft : null;
+    requireThat(
+      settings && a.finished && settings.industry !== 'Clinic',
+      'AI assistance is unavailable for this profile.',
+      409,
+    );
+    const history = await read(
+      db
+        .from('messages')
+        .select('id,body,sender_type,delivery_status')
+        .eq('tenant_id', t)
+        .eq('conversation_id', id)
+        .eq('is_test', false)
+        .eq('message_type', 'text')
+        .order('created_at', { ascending: false })
+        .limit(12),
+    );
+    requireThat(
+      history.length &&
+        (action === 'summary' || (history[0].id === b.latest && history[0].sender_type === 'customer')),
+      'Select a recent customer text message.',
+      409,
+    );
+    const lines = history
+      .reverse()
+      .filter((x) => x.body && !['failed', 'queued'].includes(x.delivery_status))
+      .map((x) => x.sender_type + ': ' + x.body);
+    requireThat(lines.length, 'No recent text to review.', 409);
+    const wa = await read(
+      db.from('whatsapp_integrations').select('meta_catalog_id').eq('tenant_id', t).maybeSingle(),
+    );
+    const result = await answer(
+      db,
+      t,
+      settings,
+      lines,
+      false,
+      action === 'assist' ? wa?.meta_catalog_id || '' : '',
+      action === 'summary',
+    );
+    requireThat(!result.handoff, 'This request needs a team member.', 409);
+    return { text: result.reply };
+  }
+  if (action === 'pickProducts') {
+    const wa = await read(
+      db.from('whatsapp_integrations').select('meta_catalog_id').eq('tenant_id', t).maybeSingle(),
+    );
+    if (!wa?.meta_catalog_id) return [];
+    return read(
+      db
+        .from('meta_catalog_cache')
+        .select('id,name,price_amount,currency,product_url')
+        .eq('tenant_id', t)
+        .eq('meta_catalog_id', wa.meta_catalog_id)
+        .eq('availability', 'in stock')
+        .eq('last_sync_status', 'synced')
+        .gt('meta_synced_at', new Date(Date.now() - 86400000).toISOString())
+        .or('inventory.is.null,inventory.gt.0')
+        .order('name')
+        .limit(300),
+    );
+  }
   const audit = async () =>
     read(db.from('audit_logs').insert({ tenant_id: t, actor: user.id, action, entity_type: 'workspace' }));
   if (['invite', 'revoke', 'remove', 'team'].includes(action)) {
@@ -120,7 +282,7 @@ export const POST = endpoint(async ({ user, b, db }) => {
     return new Date(value).toISOString();
   };
   if (action === 'availability') {
-    requireThat(manage && ['normal', 'paused', 'drafts', 'closed', 'limited'].includes(b.mode));
+    requireThat(manage && ['normal', 'paused', 'closed', 'limited'].includes(b.mode));
     const weekly: Record<string, string> = {};
     for (let day = 1; day <= 7; day++) {
       const v = b.weekly?.[day];
@@ -161,11 +323,15 @@ export const POST = endpoint(async ({ user, b, db }) => {
       );
     const patch =
       action === 'mode'
-        ? { mode: b.value, human_until: b.value === 'human_only' ? until() : null, prior_mode: 'copilot' }
+        ? {
+            mode: b.value === 'manual' ? 'copilot' : b.value,
+            human_until: b.value === 'human_only' ? until() : null,
+            prior_mode: 'copilot',
+          }
         : { lead_stage: b.value };
     requireThat(
       (action === 'mode'
-        ? ['human_only', 'copilot', 'autopilot']
+        ? ['human_only', 'manual', 'autopilot']
         : ['new', 'engaged', 'qualified', 'proposal', 'booked', 'won', 'lost']
       ).includes(b.value),
     );
@@ -335,6 +501,8 @@ export const POST = endpoint(async ({ user, b, db }) => {
         : {
             finished: true,
             deployment: a?.deployment,
+            test_until: a?.test_until,
+            weekly: a?.weekly,
             availability: a?.availability,
             resume_at: a?.resume_at,
           },
@@ -344,10 +512,18 @@ export const POST = endpoint(async ({ user, b, db }) => {
       setup,
       legacy: !!error,
       allowAutopilot: process.env.ENABLE_AUTOPILOT === 'true',
+      demoOnly: process.env.ENABLE_WHATSAPP_DEMO === 'true' && t === process.env.NOVERA_DEMO_TENANT,
     };
   }
   requireThat(manage);
   if (action === 'save') {
+    const editing = b.settings === true;
+    if (editing)
+      requireThat(
+        a?.finished && b.step === 5 && b.profile?.plan === a.draft.plan,
+        'The saved plan must stay unchanged.',
+        409,
+      );
     const v = sanitize(b.profile);
     const step = Math.max(0, Math.min(5, Number(b.step) || 0));
     if (step === 5 && v.plan === 'assisted')
@@ -394,10 +570,14 @@ export const POST = endpoint(async ({ user, b, db }) => {
           name: v.name,
           industry: v.industry,
           timezone: v.timezone,
-          ...(step === 5 ? { status: 'active' } : {}),
+          ...(!editing && step === 5 ? { status: 'active' } : {}),
         })
         .eq('id', t),
     );
+    if (editing) {
+      await audit();
+      return { assistant: saved };
+    }
     await read(db.from('subscriptions').upsert({ tenant_id: t, plan: v.plan }, { ignoreDuplicates: true }));
     await read(db.from('subscriptions').update({ plan: v.plan }).eq('tenant_id', t).eq('state', 'pending'));
     if (step === 5 && v.plan === 'assisted') {
@@ -438,19 +618,30 @@ export const POST = endpoint(async ({ user, b, db }) => {
         .single(),
     );
   if (action === 'preview') {
-    requireThat(a.draft.plan === 'self', 'Use your private WhatsApp test for Assisted Setup.', 409);
+    requireThat(a.finished || a.draft.plan === 'self', 'Finish setup before testing.', 409);
     const q = clean(b.question, 500);
     requireThat(validProfile(a.draft) && q);
-    const connection = await read(db.from('whatsapp_integrations').select('meta_catalog_id')
-      .eq('tenant_id', t).eq('health_status', 'healthy').maybeSingle());
+    const connection = await read(
+      db
+        .from('whatsapp_integrations')
+        .select('meta_catalog_id')
+        .eq('tenant_id', t)
+        .eq('health_status', 'healthy')
+        .maybeSingle(),
+    );
     const res = await answer(db, t, a.draft, [q], true, connection?.meta_catalog_id || '');
     if (!res.handoff) await update({ tested: a.revision });
     return res;
   }
   if (action === 'deploy') {
     const mode = b.mode;
-    requireThat(['test', 'off', 'copilot', 'autopilot'].includes(mode));
+    requireThat(['off', 'autopilot'].includes(mode));
     if (mode !== 'off') {
+      requireThat(
+        process.env.ENABLE_WHATSAPP_DEMO !== 'true' || t !== process.env.NOVERA_DEMO_TENANT,
+        'This number is reserved for sales demos.',
+        409,
+      );
       requireThat(
         m.role === 'owner' &&
           validProfile(a.draft) &&
@@ -465,12 +656,12 @@ export const POST = endpoint(async ({ user, b, db }) => {
         'Configure the worker and AI provider before activation.',
         503,
       );
-      if (mode !== 'test')
-        requireThat(
-          a.tested === a.revision && b.approve === true,
-          'Test the current version and approve it first.',
-          409,
-        );
+
+      requireThat(
+        a.tested === a.revision && b.approve === true,
+        'Preview a reply with your saved rules before activating Autopilot.',
+        409,
+      );
       if (mode === 'autopilot')
         requireThat(
           process.env.ENABLE_AUTOPILOT === 'true' && a.draft.industry !== 'Clinic',
@@ -480,12 +671,9 @@ export const POST = endpoint(async ({ user, b, db }) => {
     }
     const saved = await update({
       deployment: mode,
-      ...(mode === 'test' ? { tested: null } : {}),
-      tester: mode === 'test' ? phone(b.tester) : null,
-      test_until: mode === 'test' ? new Date(Date.now() + 30 * 60000) : null,
-      ...(['autopilot', 'copilot'].includes(mode)
-        ? { approved: a.revision, approved_by: user.id, published: a.draft }
-        : {}),
+      tester: null,
+      test_until: null,
+      ...(mode === 'autopilot' ? { approved: a.revision, approved_by: user.id, published: a.draft } : {}),
     });
     await audit();
     return { assistant: saved };
