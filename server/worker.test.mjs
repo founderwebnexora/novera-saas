@@ -66,7 +66,7 @@ globalThis.fetch = async (source, init) => {
     assert.equal(new Headers(init.headers).get('authorization'), 'Bearer only-this-tenant-credential');
     assert.ok(u.pathname.endsWith('/1234/messages'));
     assert.ok(events.includes('reserve_reply'));
-    if (demo) assert.equal(b.type, 'text');
+    if (demo) assert.deepEqual(b.text, { body: reply });
     else if (ask === 'catalogue') assert.equal(b.interactive.type, 'catalog_message');
     else assert.equal(b.interactive.action.product_retailer_id, 'this-tenant-shirt');
     return ok({ messages: [{ id: 'receipt' }] });

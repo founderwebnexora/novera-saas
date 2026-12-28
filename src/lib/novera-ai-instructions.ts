@@ -40,8 +40,8 @@ export function greeting(q: string, zone: string, first: boolean, now = new Date
   return opening + 'How can I help you?';
 }
 export function productPayload(catalog: string, ids: string[], text: string) {
+  if (!catalog || !ids.length) return { type: 'text', text: { body: text } };
   const body = { text };
-  if (!catalog || !ids.length) return { type: 'text', text: body };
   const items = Array.from(new Set(ids)).slice(0, 5);
   return {
     type: 'interactive',

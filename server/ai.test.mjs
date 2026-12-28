@@ -19,7 +19,10 @@ assert.equal(
 assert.equal(greeting('Hi', 'Asia/Kolkata', false), 'How can I help you?');
 assert.equal(productPayload('42', ['a', 'b'], 'Options').interactive.type, 'product_list');
 assert.equal(productPayload('42', ['a'], 'Options').interactive.action.product_retailer_id, 'a');
-assert.equal(productPayload('', [], 'Options').type, 'text');
+for (const [catalog, ids] of [['', []], ['42', []], ['', ['a']]]) {
+  assert.deepEqual(productPayload(catalog, ids, 'Options'), { type: 'text', text: { body: 'Options' } });
+}
+assert.deepEqual(productPayload('42', ['a'], 'Options').interactive.body, { text: 'Options' });
 console.log('Passed language guard, time zone and Meta payload tests');
 if (process.argv.includes('--live')) {
   const { answer } = await import('../src/lib/assistant.ts');
