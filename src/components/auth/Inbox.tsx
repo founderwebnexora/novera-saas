@@ -12,7 +12,6 @@ import {
   Check,
   FileText,
   Download,
-  ChevronDown,
   Send,
   ShoppingBag,
   X,
@@ -130,7 +129,7 @@ function preview(raw: string) {
 }
 export function automation(setup: any, t?: Thread) {
   const a = setup.assistant;
-  if (t?.mode === 'human_only') return 'Human';
+  if (t?.mode === 'human_only') return 'Human review';
   if (!a || a.deployment === 'off' || !a.deployment) return 'AI off';
   if (!setup.wa?.webhook_subscribed || setup.wa?.health_status !== 'healthy') return 'Offline';
   if (a.deployment === 'test') return Date.parse(a.test_until) > Date.now() ? 'Private test' : 'Test ended';
@@ -535,6 +534,7 @@ function ThreadView({
     void task(async () => {
       await action('mode', {
         value,
+        revision: setup.assistant?.revision,
         until: minutes ? new Date(Date.now() + minutes * 60000).toISOString() : null,
       });
       close();
@@ -697,10 +697,11 @@ function ThreadView({
               </small>
             </span>
           </button>
-          <button className="take" onClick={() => open('Conversation controls')}>
-            {human ? 'Resume' : 'Take over'}
-            <ChevronDown size={14} />
-          </button>
+          {(!human || setup.owner) && (
+            <button className="take" disabled={busy} onClick={() => mode(human ? 'autopilot' : 'human_only')}>
+              {human ? 'Resume Autopilot' : 'Human review'}
+            </button>
+          )}
           <button
             className="square noteIcon"
             aria-label={'Staff notes, ' + notes.length}
@@ -739,7 +740,8 @@ function ThreadView({
               const split = !prev || stamp !== day(prev.created_at);
               const group =
                 !split &&
-                prev.sender_type === m.sender_type && prev.source===m.source &&
+                prev.sender_type === m.sender_type &&
+                prev.source === m.source &&
                 Date.parse(m.created_at) - Date.parse(prev.created_at) < 300000;
               return (
                 <div key={m.id} className={other ? 'incoming' : 'outgoing'}>
@@ -749,7 +751,13 @@ function ThreadView({
                     </div>
                   )}
                   {!other && !group && (
-                    <small className="sender">{m.sender_type === 'ai' ? 'Novera AI' : m.source==='mobile_app_echo'?'WhatsApp Business app':'Team'}</small>
+                    <small className="sender">
+                      {m.sender_type === 'ai'
+                        ? 'Novera AI'
+                        : m.source === 'mobile_app_echo'
+                          ? 'WhatsApp Business app'
+                          : 'Team'}
+                    </small>
                   )}
                   <article className={'bubble ' + (group ? 'grouped' : '')}>
                     {m.media && <Media message={m} tenantId={tenantId} />}
@@ -769,7 +777,8 @@ function ThreadView({
                     <time title={new Date(m.created_at).toLocaleString()}>
                       {m.is_test ? 'Test · ' : ''}
                       {time(m.created_at)}
-                      {!other && m.source!=='mobile_app_echo' &&
+                      {!other &&
+                        m.source !== 'mobile_app_echo' &&
                         (m.delivery_status === 'failed' ? (
                           <b>Failed</b>
                         ) : m.delivery_status === 'queued' ? (
@@ -964,37 +973,6 @@ function ThreadView({
                   <p>{n.content}</p>
                 </div>
               ))}
-            </div>
-          ) : panel === 'Conversation controls' ? (
-            <div className="stack">
-              <p>
-                {human
-                  ? 'End the takeover. Automatic replies require owner approval for this chat.'
-                  : 'Pause automatic responses for this conversation. Manual replies also take over the chat.'}
-              </p>
-              {human ? (
-                <button className="btn" disabled={busy} onClick={() => mode('manual')}>
-                  End takeover
-                </button>
-              ) : (
-                [15, 60, 240, 1440, 2880, 0].map((n) => (
-                  <button className="detailRow" disabled={busy} key={n} onClick={() => mode('human_only', n)}>
-                    {n === 0
-                      ? 'Until resumed'
-                      : n === 15
-                        ? '15 minutes'
-                        : n / 60 + (n === 60 ? ' hour' : ' hours')}
-                  </button>
-                ))
-              )}
-              {setup.owner &&
-                setup.allowAutopilot &&
-                setup.assistant?.deployment === 'autopilot' &&
-                t.mode === 'copilot' && (
-                  <button className="btn" onClick={() => mode('autopilot')}>
-                    Allow auto replies
-                  </button>
-                )}
             </div>
           ) : panel === 'Templates' ? (
             <Templates tenantId={tenantId} id={id} />

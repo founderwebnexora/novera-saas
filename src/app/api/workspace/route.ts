@@ -1,4 +1,5 @@
 import { decryptTenantToken } from '../../../../server/crypto';
+import { autopilotEnabled } from '../../../lib/autopilot';
 import { graphUrl, tenantToken } from '../../../../server/catalogue';
 import { safeText } from '../../../lib/novera-ai-instructions';
 import { clean, member, endpoint, read, uuid, requireThat, quota, fail } from '../../../lib/backend';
@@ -314,24 +315,38 @@ export const POST = endpoint(async ({ user, b, db }) => {
     );
     return;
   }
-  if (action === 'mode' || action === 'stage') {
-    if (b.value === 'autopilot')
+  if (action === 'enableAllChats' || (action === 'mode' && b.value === 'autopilot')) {
+    requireThat(m.role === 'owner' && autopilotEnabled());
+    const all = action === 'enableAllChats';
+    if (all) requireThat(b.confirm === true);
+    const changed = await read(
+      db.rpc('enable_chat_autopilot', {
+        workspace: t,
+        owner_user: user.id,
+        expected_revision: Number(b.revision),
+        only_chat: all ? null : uuid(b.id),
+      }),
+    );
+    if (!all)
       requireThat(
-        m.role === 'owner' &&
-          (await read(db.from('assistants').select('deployment').eq('tenant_id', t).maybeSingle()))
-            ?.deployment === 'autopilot',
+        changed === 1,
+        'This chat can’t be resumed. Check for an opt-out or refresh the inbox.',
+        409,
       );
+    return { changed };
+  }
+  if (action === 'mode' || action === 'stage') {
     const patch =
       action === 'mode'
         ? {
-            mode: b.value === 'manual' ? 'copilot' : b.value,
-            human_until: b.value === 'human_only' ? until() : null,
-            prior_mode: 'copilot',
+            mode: 'human_only',
+            human_until: null,
+            prior_mode: 'autopilot',
           }
         : { lead_stage: b.value };
     requireThat(
       (action === 'mode'
-        ? ['human_only', 'manual', 'autopilot']
+        ? ['human_only']
         : ['new', 'engaged', 'qualified', 'proposal', 'booked', 'won', 'lost']
       ).includes(b.value),
     );
@@ -511,7 +526,15 @@ export const POST = endpoint(async ({ user, b, db }) => {
       owner: m.role === 'owner',
       setup,
       legacy: !!error,
-      allowAutopilot: process.env.ENABLE_AUTOPILOT === 'true',
+      hasReview:
+        m.role === 'owner' &&
+        a?.deployment === 'autopilot' &&
+        !!(
+          await read(
+            db.from('conversations').select('id').eq('tenant_id', t).eq('mode', 'human_only').limit(1),
+          )
+        ).length,
+      allowAutopilot: autopilotEnabled(),
       demoOnly: process.env.ENABLE_WHATSAPP_DEMO === 'true' && t === process.env.NOVERA_DEMO_TENANT,
     };
   }
@@ -664,7 +687,7 @@ export const POST = endpoint(async ({ user, b, db }) => {
       );
       if (mode === 'autopilot')
         requireThat(
-          process.env.ENABLE_AUTOPILOT === 'true' && a.draft.industry !== 'Clinic',
+          autopilotEnabled() && a.draft.industry !== 'Clinic',
           'Autopilot is unavailable for this workspace.',
           409,
         );

@@ -83,7 +83,7 @@ export const POST = endpoint(async ({ db, user, b }) => {
   );
   await quota(db, 'templates:' + t + ':' + c, 3);
   const body = item.text.replace(/{{(\d+)}}/g, (_: string, i: string) => b.values[Number(i) - 1]);
-  await read(db.from('conversations').update({ mode: 'human_only' }).eq('tenant_id', t).eq('id', c));
+  await read(db.from('conversations').update({ controls_changed: new Date().toISOString() }).eq('tenant_id', t).eq('id', c));
   const msg = await read(
     db
       .from('messages')

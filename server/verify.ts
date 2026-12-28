@@ -53,8 +53,8 @@ const echoes = normalizeMetaWebhookEntry('smb_message_echoes', {
     { id: 'wamid.rev1', to: '919876543210', revoke: { original_message_id: 'wamid.echo1' } },
   ],
 });
-if (echoes[0]?.kind !== 'mobile_echo' || echoes[0]?.forceMode !== 'human_only') {
-  throw new Error('Mobile echo did not force human_only');
+if (echoes[0]?.kind !== 'mobile_echo' || echoes[0]?.conversationKey !== '919876543210') {
+  throw new Error('Mobile echo recipient mismatch');
 }
 if (echoes[1]?.kind !== 'mobile_echo_edit') throw new Error('Mobile echo edit failed');
 if (echoes[2]?.kind !== 'mobile_echo_revoke') throw new Error('Mobile echo revoke failed');
@@ -110,4 +110,4 @@ if (!conflict) throw new Error('Expected overlap conflict to be detected');
 console.log('✓ All Novera per-tenant security, webhook & domain checks passed.');
 
 const [mobilePhoto]=normalizeMetaWebhookEntry('smb_message_echoes',{metadata:{phone_number_id:'12345'},message_echoes:[{id:'wamid.photo',from:'111111111',to:'222222222',type:'image',image:{id:'2345',caption:'Mobile caption'}}]});
-if(mobilePhoto.kind!=='mobile_echo'||mobilePhoto.conversationKey!=='222222222'||mobilePhoto.attachment?.media_id!=='2345'||mobilePhoto.body!=='Mobile caption'||mobilePhoto.forceMode!=='human_only')throw Error('Mobile attachment routing failed');
+if(mobilePhoto.kind!=='mobile_echo'||mobilePhoto.conversationKey!=='222222222'||mobilePhoto.attachment?.media_id!=='2345'||mobilePhoto.body!=='Mobile caption')throw Error('Mobile attachment routing failed');

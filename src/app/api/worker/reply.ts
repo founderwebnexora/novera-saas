@@ -1,4 +1,5 @@
 import { read, type DB } from '../../../lib/backend.ts';
+import { autopilotEnabled } from '../../../lib/autopilot.ts';
 import { productPayload, safeText } from '../../../lib/novera-ai-instructions.ts';
 import { scenario, demoProfile, capabilities, type Profile } from '../../../lib/business.ts';
 import { answer } from '../../../lib/assistant.ts';
@@ -132,7 +133,7 @@ async function processReply(db: DB, j: any) {
       (available === 'drafts' ||
         a.deployment !== 'autopilot' ||
         thread.mode !== 'autopilot' ||
-        process.env.ENABLE_AUTOPILOT !== 'true' ||
+        !autopilotEnabled() ||
         a.published?.industry === 'Clinic' ||
         a.draft.industry === 'Clinic')
     )

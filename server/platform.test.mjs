@@ -7,7 +7,12 @@ try {
   await db.exec(
     "create role service_role bypassrls;create role authenticated; create role anon;create schema auth;grant usage on schema auth to authenticated; create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz default now(),raw_user_meta_data jsonb); create function auth.uid() returns uuid language sql as 'select current_setting(''request.uid'',true)::uuid';",
   );
-  for (const file of ['schema.sql', 'migrations/20261226193000_novera_platform.sql'])
+  for (const file of [
+    'schema.sql',
+    'migrations/20261226193000_novera_platform.sql',
+    'migrations/20261228142740_owner_autopilot.sql',
+    'migrations/20261228143354_autopilot_default.sql',
+  ])
     await db.exec(readFileSync('supabase/' + file, 'utf8'));
   const one = async (q) => (await db.query(q)).rows[0];
   const make = async (name) => {
@@ -94,12 +99,22 @@ try {
   assert.equal(await reserve(job), null);
   job = await claim();
   await capture(true);
+  assert.equal((await one("select mode from conversations where id='" + thread.id + "'")).mode, 'copilot');
   assert.equal(await reserve(job), null);
   await db.exec(
-    "update conversations set mode='autopilot';update assistants set approved=1,deployment='autopilot' where tenant_id='" +
+    "insert into whatsapp_integrations(tenant_id,webhook_slug,meta_app_id,waba_id,phone_number_id,token_hint,app_secret_hint,webhook_verify_token_hint,encrypted_access_token,token_iv,token_auth_tag,encrypted_app_secret,app_secret_iv,app_secret_auth_tag,encrypted_verify_token,verify_token_iv,verify_token_auth_tag,health_status,webhook_subscribed) values('" +
+      a.t +
+      "'," +
+      "'test',".repeat(16) +
+      "'healthy',true);" +
+      "update assistants set approved_by='" +
+      a.u +
+      "',approved=1,published=jsonb_build_object('industry','Retail'),deployment='autopilot' where tenant_id='" +
       a.t +
       "'",
   );
+  await capture(true);
+  assert.equal((await one("select mode from conversations where id='" + thread.id + "'")).mode, 'autopilot');
   await capture();
   job = await claim();
   await db.exec("update conversations set service_window_expires_at=now()-interval '1 day'");
@@ -141,8 +156,10 @@ try {
   await db.exec(
     "update conversations set mode='human_only',human_until=now()+interval '1 day',prior_mode='copilot'",
   );
+  await capture(true);
   await capture();
   assert.equal(await claim(), undefined);
+  assert.equal((await one('select mode from conversations')).mode, 'human_only');
   await db.exec("update conversations set human_until=now()-interval '1 hour'");
   await capture();
   job = await claim();

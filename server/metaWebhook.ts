@@ -56,7 +56,6 @@ export interface NormalizedWebhookAction {
   originalWamid?: string;
   conversationKey?: string;
   phoneNumberId?: string;
-  forceMode?: 'human_only';
   status?: 'sent' | 'delivered' | 'read' | 'failed';
   pricingCategory?: WebhookPricingCategory;
   isBillable?: boolean;
@@ -92,7 +91,6 @@ export function normalizeMetaWebhookEntry(
           originalWamid: String(revoke.original_message_id ?? ''),
           conversationKey: String(echo.to ?? ''),
           phoneNumberId,
-          forceMode: 'human_only',
           timestamp: String(echo.timestamp ?? ''),
         });
       } else if (edit) {
@@ -102,7 +100,6 @@ export function normalizeMetaWebhookEntry(
           originalWamid: String(edit.original_message_id ?? ''),
           conversationKey: String(echo.to ?? ''),
           phoneNumberId,
-          forceMode: 'human_only',
           body: textObj?.body ?? '[Edited mobile message]',
           timestamp: String(echo.timestamp ?? ''),
         });
@@ -113,7 +110,7 @@ export function normalizeMetaWebhookEntry(
           messages: [{ ...echo, from: echo.to }],
         });
         if (message?.wamid && message.conversationKey)
-          actions.push({ ...message, kind: 'mobile_echo', forceMode: 'human_only' });
+          actions.push({ ...message, kind: 'mobile_echo' });
       }
     }
     return actions;

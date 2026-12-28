@@ -130,15 +130,15 @@ export async function POST(request: Request) {
     };
   }
   const preview = body || '[' + kind + ']';
-  const { error: takeover } = await admin
+  const { error: checkWindow } = await admin
     .from('conversations')
-    .update({ mode: 'human_only', human_until: null, prior_mode: null })
+    .update({ controls_changed: new Date().toISOString() })
     .eq('tenant_id', tenantId)
     .eq('id', conversationId)
     .gt('service_window_expires_at', new Date().toISOString())
     .select('id')
     .single();
-  if (takeover) return NextResponse.json({ error: 'Unable to take over this thread.' }, { status: 409 });
+  if (checkWindow) return NextResponse.json({ error: 'Check the reply window and try again.' }, { status: 409 });
   const { data: savedMessage, error: insertError } = await admin
     .from('messages')
     .insert({

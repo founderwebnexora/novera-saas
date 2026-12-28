@@ -243,7 +243,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ten
         );
         for (const action of actions) {
           if (action.kind === 'mobile_echo_edit' || action.kind === 'mobile_echo_revoke') {
-            const { data: msg, error } = await admin
+            const { error } = await admin
               .from('messages')
               .update(
                 action.kind === 'mobile_echo_edit'
@@ -256,12 +256,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ten
               .select('conversation_id')
               .maybeSingle();
             if (error) throw Error('Unable to save edit.');
-            if (msg)
-              await admin
-                .from('conversations')
-                .update({ mode: 'human_only' })
-                .eq('tenant_id', tenant.tenant_id)
-                .eq('id', msg.conversation_id);
+
             processed++;
           } else if (action.kind === 'inbound_message' || action.kind === 'mobile_echo') {
             if (await persistInboundMessage(admin, tenant.tenant_id, action)) processed += 1;

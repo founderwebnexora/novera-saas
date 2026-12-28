@@ -27,6 +27,7 @@ export function Settings({
   onAssistant?: (a: any) => void;
 }) {
   const { tenantId, wa, manage, owner, business } = setup;
+  const [hasReview, showReview] = useState(setup.hasReview);
   const [a, set] = useState(setup.assistant),
     [msg, notice] = useState(''),
     [busy, wait] = useState(false),
@@ -36,11 +37,20 @@ export function Settings({
     wait(true);
     try {
       const r = await api('workspace', { action, tenantId, revision: a?.revision, ...extra });
+      if (action === 'enableAllChats') showReview(false);
       if (r.assistant) {
         set(r.assistant);
         onAssistant?.(r.assistant);
       }
-      notice(action === 'support' ? 'Your request is with support.' : 'Changes saved.');
+      notice(
+        action === 'enableAllChats'
+          ? r.changed
+            ? 'Autopilot resumed in ' + r.changed + ' chats.'
+            : 'No eligible manual chats remain.'
+          : action === 'support'
+            ? 'Your request is with support.'
+            : 'Changes saved.',
+      );
     } catch (e) {
       notice(issue(e));
     } finally {
@@ -251,9 +261,27 @@ export function Settings({
               {a.deployment === 'autopilot' && (
                 <>
                   <p>
-                    New conversations follow your agent schedule. Existing manual chats stay manual until you
-                    enable them individually.
+                    Autopilot handles all eligible chats by default. Select Human review in a chat to pause it
+                    until you resume.
                   </p>
+                  {blocked && <p role="status">{blocked}</p>}
+                  {owner && hasReview && (
+                    <button
+                      className="btn"
+                      disabled={busy || previewing || !!blocked}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            'End all human takeovers and resume Autopilot for future messages in this workspace? Chats with recorded opt-outs stay manual.',
+                          )
+                        )
+                          void run('enableAllChats', { confirm: true });
+                      }}
+                    >
+                      Resume Autopilot for all chats
+                    </button>
+                  )}
+                  {msg && <p role="status">{msg}</p>}
                   <button
                     className="btn secondary"
                     disabled={busy || previewing}
@@ -304,7 +332,8 @@ export function Settings({
                   ) : (
                     <p>
                       Ready to go live on {wa.display_phone_number || 'your connected number'}. New chats will
-                      receive automatic replies during agent availability. Existing manual chats stay manual.
+                      receive automatic replies during agent availability. Chats under human review stay
+                      paused.
                     </p>
                   )}
                   {tested && owner && (
@@ -327,7 +356,7 @@ export function Settings({
                   )}
                 </>
               )}
-              {msg && <p role="status">{msg}</p>}
+              {a.deployment !== 'autopilot' && msg && <p role="status">{msg}</p>}
             </section>
             <section className="sheet stack">
               {[
@@ -1016,7 +1045,7 @@ function MobileSync({ tenantId }: { tenantId: string }) {
     <section className="sheet stack">
       <h3>Replies from your phone</h3>
       <p role="status">{status}</p>
-      <p>When Novera receives a phone reply, it pauses the agent in that chat.</p>
+      <p>Phone replies appear in the inbox. Use Human review to pause the agent.</p>
       <button className="link" disabled={checking} onClick={check}>
         {checking ? 'Checking…' : 'Check again'}
       </button>
