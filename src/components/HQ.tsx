@@ -46,16 +46,57 @@ function SignOut() {
     </button>
   );
 }
+function setupQr(uri: string) {
+  const svg = uri.slice(uri.indexOf(',') + 1).trim();
+  return svg.startsWith('<') ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) : uri;
+}
 function MFA() {
-  const [factor, set] = useState<any>(),
+  const [factor, set] = useState<{ id: string; totp?: { qr_code: string; secret: string } }>(),
+    [busy, wait] = useState(false),
+    [code, typeCode] = useState(''),
     [error, msg] = useState('');
   async function start() {
-    const mfa = supabase!.auth.mfa;
-    const factors = await mfa.listFactors();
-    if (factors.data?.totp.length) return set(factors.data.totp[0]);
-    const r = await mfa.enroll({ factorType: 'totp', friendlyName: 'Novera ' + Date.now() });
-    if (r.error) msg(r.error.message);
-    else set(r.data);
+    if (busy) return;
+    wait(true);
+    msg('');
+    try {
+      const mfa = supabase!.auth.mfa;
+      const factors = await mfa.listFactors();
+      if (factors.error) return msg(factors.error.message);
+      if (factors.data.totp.length) return set({ id: factors.data.totp[0].id });
+      const r = await mfa.enroll({
+        factorType: 'totp',
+        issuer: 'Novera HQ',
+        friendlyName: 'Novera ' + Date.now(),
+      });
+      if (r.error) msg(r.error.message);
+      else set(r.data);
+    } catch {
+      msg('Could not start verification. Check your connection and try again.');
+    } finally {
+      wait(false);
+    }
+  }
+  async function verify(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!factor || busy || code.length !== 6) return;
+    wait(true);
+    msg('');
+    try {
+      const r = await supabase!.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
+      if (!r.error) return location.reload();
+      typeCode('');
+      if (r.error.status === 429) msg('Too many attempts. Wait a few minutes before trying again.');
+      else if (r.error.code === 'mfa_verification_failed' || r.error.code === 'mfa_challenge_expired')
+        msg(
+          'Code rejected. Check that your phone uses automatic time and enter a fresh code from the matching Novera entry.',
+        );
+      else msg(r.error.message);
+    } catch {
+      msg('Could not confirm verification. Check your connection before trying again.');
+    } finally {
+      wait(false);
+    }
   }
   return (
     <div className="centered">
@@ -63,33 +104,50 @@ function MFA() {
         <Logo />
         <h1>Verify staff access</h1>
         {factor ? (
-          <form
-            className="stack"
-            onSubmit={async (e) => {
-              const f = form(e);
-              const r = await supabase!.auth.mfa.challengeAndVerify({
-                factorId: factor.id,
-                code: String(f.code),
-              });
-              if (r.error) msg(r.error.message);
-              else location.reload();
-            }}
-          >
-            {factor.totp && (
-              <p>
-                Enter this setup key in your authenticator app on a trusted device. Keep it private.
-                <br />
-                <code>{factor.totp.secret}</code>
-              </p>
+          <form className="stack min-w-0" onSubmit={verify}>
+            {factor.totp ? (
+              <>
+                <p>
+                  Scan this QR code in your authenticator app. Use the newly added entry and keep this page
+                  open until verification succeeds.
+                </p>
+                {/* Render Supabase's private enrollment QR locally, never through an image service. */}
+                <img
+                  src={setupQr(factor.totp.qr_code)}
+                  width={200}
+                  height={200}
+                  className="mx-auto max-w-full rounded-lg bg-white p-2"
+                  alt="Private authenticator setup QR code"
+                />
+                <details>
+                  <summary className="cursor-pointer">Can’t scan? Enter a setup key</summary>
+                  <p>Choose a time-based key. Keep this key private.</p>
+                  <code className="select-all break-all">{factor.totp.secret}</code>
+                </details>
+              </>
+            ) : (
+              <p>Use the current six-digit code from your existing authenticator entry.</p>
             )}
             <label>
               Authenticator code
-              <input required name="code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" />
+              <input
+                required
+                name="code"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                autoComplete="one-time-code"
+                placeholder="000 000"
+                value={code}
+                disabled={busy}
+                onChange={(e) => typeCode(e.target.value.replace(/\s/g, '').replace(/\D/g, '').slice(0, 6))}
+              />
             </label>
-            <button className="btn">Verify</button>
+            <button className="btn" disabled={busy || code.length !== 6}>
+              {busy ? 'Verifying…' : 'Verify'}
+            </button>
           </form>
         ) : (
-          <button className="btn" onClick={start}>
+          <button className="btn" onClick={start} disabled={busy}>
             Continue with authenticator
           </button>
         )}
@@ -270,7 +328,9 @@ export function HQ({ section, email }: { section: string; email: string }) {
           }}
         >
           {nav.map((p) => (
-            <option key={p} value={p}>{title(p)}</option>
+            <option key={p} value={p}>
+              {title(p)}
+            </option>
           ))}
         </select>
         <nav>
