@@ -20,6 +20,8 @@ import {
   CalendarDays,
   PanelLeft,
   ChevronsUpDown,
+  ChevronLeft,
+  ChevronRight,
   LogOut,
   ChevronDown,
   MessageSquareText,
@@ -195,7 +197,7 @@ export function ClientDashboard({
           />
         ) : (
           <section className="modulePage">
-            {page!=="settings"&&<h1>{title}</h1>}
+            {page !== "settings" && <h1>{title}</h1>}
             {setup.legacy && <p role="status">Workspace update pending.</p>}
             {page === "analytics" ? (
               <Analytics tenantId={tenantId} />
@@ -589,7 +591,7 @@ function CatalogueModule({
       setCatalogId(result.catalogId ?? manualCatalogId.trim());
       setManualCatalogId("");
       setNotice(
-        `Meta verified access and connected catalog ${result.catalogId ?? manualCatalogId.trim()}. Click Sync from Meta to load its products.`,
+        `Meta verified access and connected catalog ${result.catalogId ?? manualCatalogId.trim()}. Click Sync to load its products.`,
       );
     } catch (actionError) {
       setError(
@@ -862,6 +864,7 @@ function CatalogueModule({
     }
   }
 
+  const [pageIndex, setPageIndex] = useState(0);
   const filtered = rows.filter(
     (item) =>
       `${item.name} ${item.category} ${item.retailer_id}`
@@ -869,18 +872,32 @@ function CatalogueModule({
         .includes(search.toLowerCase()) &&
       (availability === "all" || item.availability === availability),
   );
+  const size = 6;
+  const page = Math.min(
+    pageIndex,
+    Math.max(0, Math.ceil(filtered.length / size) - 1),
+  );
+  const offset = page * size;
   return (
     <div>
-      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+      <div className="stockTools">
         <input
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          aria-label="Search products or SKU"
+          onChange={(event) => {
+            setPageIndex(0);
+            setSearch(event.target.value);
+          }}
           placeholder="Search products or SKU"
           className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
         />
         <select
           value={availability}
-          onChange={(event) => setAvailability(event.target.value)}
+          aria-label="Stock availability"
+          onChange={(event) => {
+            setPageIndex(0);
+            setAvailability(event.target.value);
+          }}
           className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
         >
           <option value="all">All stock</option>
@@ -897,11 +914,11 @@ function CatalogueModule({
         {catalogId ? (
           <>
             <button
-              disabled={busy}
+              disabled={!canManage || busy}
               onClick={() => void syncFromMeta()}
               className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
             >
-              {busy ? "Working…" : "Sync from Meta"}
+              {busy ? "Working…" : "Sync"}
             </button>
             <button
               disabled={!canManage || busy}
@@ -911,7 +928,7 @@ function CatalogueModule({
               }}
               className="rounded-xl border border-indigo-200 px-4 py-2.5 text-sm font-semibold text-indigo-700 disabled:opacity-50"
             >
-              Import spreadsheet
+              {importOpen ? "Close import" : "Import"}
             </button>
             <button
               disabled={!canManage || busy}
@@ -1011,14 +1028,11 @@ function CatalogueModule({
         </Panel>
       )}
       {catalogId && (
-        <p
-          role="status"
-          className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"
-        >
-          Meta confirmed Novera can access catalog <code>{catalogId}</code>.
-          Sync imports Meta changes; product saves and deletes are sent to Meta
-          first.
-        </p>
+        <details className="stockInfo">
+          <summary>Meta catalogue · {rows.length} products</summary>
+          Catalogue ID {catalogId}. Sync imports changes from Meta. Edits and
+          deletions also update Meta.
+        </details>
       )}
       {!canManage && (
         <p className="mb-3 text-xs text-slate-500">
@@ -1133,42 +1147,71 @@ function CatalogueModule({
       )}
       {rows.length ? (
         filtered.length ? (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {filtered.map((item) => (
-              <article
-                key={item.id}
-                className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
+          <div className="stockList">
+            <div className="stockPager">
+              <span aria-live="polite">
+                {offset + 1}–{Math.min(offset + size, filtered.length)} of{" "}
+                {filtered.length}
+              </span>
+              <button
+                className="square"
+                aria-label="Previous products"
+                disabled={!page}
+                onClick={() => setPageIndex(page - 1)}
               >
-                <span className="sr-only">Product</span>
-                <div className="p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="font-semibold">{item.name}</h3>
-                      <p className="text-xs text-slate-500">
-                        SKU {item.retailer_id} · {item.category}
-                      </p>
-                    </div>
-                    <span
-                      className={`rounded-full px-2 py-1 text-[10px] capitalize ${item.last_sync_status === "failed" ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}
-                    >
-                      {item.last_sync_status}
-                    </span>
-                  </div>
-                  <p className="mt-2 line-clamp-2 text-sm text-slate-500">
-                    {item.description}
-                  </p>
-                  <div className="mt-3 flex items-center justify-between gap-2 text-sm">
+                <ChevronLeft />
+              </button>
+              <button
+                className="square"
+                aria-label="Next products"
+                disabled={offset + size >= filtered.length}
+                onClick={() => setPageIndex(page + 1)}
+              >
+                <ChevronRight />
+              </button>
+            </div>
+            {filtered.slice(offset, offset + size).map((item) => (
+              <details name="catalogue-row" key={item.id} className="stockRow">
+                <summary>
+                  <span>
+                    <strong>{item.name}</strong>
+                    <small>
+                      {item.retailer_id} · {item.category}
+                    </small>
+                  </span>
+                  <span className="stockValue">
                     <strong>
-                      {item.currency} {Number(item.price_amount).toFixed(2)}
+                      {new Intl.NumberFormat(
+                        item.currency === "INR" ? "en-IN" : "en-US",
+                        {
+                          style: "currency",
+                          currency: /^[A-Z]{3}$/.test(item.currency)
+                            ? item.currency
+                            : "XXX",
+                          minimumFractionDigits: 0,
+                        },
+                      ).format(Number(item.price_amount))}
                     </strong>
-                    <span className="capitalize">
-                      {item.availability.replaceAll("_", " ")}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {item.inventory == null
-                      ? "Stock quantity not supplied by Meta"
-                      : `Inventory: ${item.inventory}`}
+                    <small
+                      data-state={
+                        item.last_sync_status === "failed"
+                          ? "failed"
+                          : item.availability
+                      }
+                    >
+                      {item.last_sync_status === "failed"
+                        ? "Sync failed"
+                        : item.availability.replaceAll("_", " ")}
+                      {item.inventory != null && " · " + item.inventory}
+                    </small>
+                  </span>
+                  <ChevronDown size={16} />
+                </summary>
+                <div className="stockMore">
+                  <p>{item.description}</p>
+                  <p>
+                    Stock quantity · {item.inventory ?? "Not provided"} · Sync
+                    status · {item.last_sync_status}
                   </p>
                   {item.product_url && (
                     <a
@@ -1208,7 +1251,7 @@ function CatalogueModule({
                     </button>
                   </div>
                 </div>
-              </article>
+              </details>
             ))}
           </div>
         ) : (

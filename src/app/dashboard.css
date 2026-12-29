@@ -1215,6 +1215,55 @@
   text-align: left;
   width: 100%;
 }
+
+/* Catalogue */
+.desk .stockTools {
+  display:grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 6px;
+}
+.desk .stockTools :is(input,select,button), .desk .stockMore button {
+  min-width:0; min-height:44px; padding:6px 8px;
+  font-size:var(--type-label); border:1px solid var(--line); border-radius:10px;
+  background:var(--panel); color:var(--ink);
+}
+.desk .stockTools input { grid-column:span 2; font-size:1rem }
+.desk .stockTools button:last-child { background:var(--primary);color:var(--contrast) }
+.desk .stockTools button:only-of-type {grid-column:1/-1}
+.desk .stockInfo {font-size:var(--type-caption); color:var(--muted); margin:10px 0; overflow-wrap:anywhere}
+.desk .stockInfo summary {cursor:pointer;padding:4px 0}
+.stockList {border:1px solid var(--line); border-radius:14px; overflow:hidden}
+.stockPager {display:flex; align-items:center; padding:2px 8px 2px 14px; background:var(--wash); font-size:var(--type-label); color:var(--muted)}
+.stockPager span {margin-right:auto}
+.desk .stockPager .square {width:44px;height:44px}
+.stockRow {border-top:1px solid var(--line)}
+.desk .stockRow summary {
+  display:grid; grid-template-columns:minmax(0,1fr) auto 16px; align-items:center; gap:8px;
+  cursor:pointer; padding:10px 12px; color:var(--ink); font-size:var(--type-label);
+  line-height:1.45; list-style:none;
+}
+.stockRow summary::-webkit-details-marker {display:none}
+.stockRow summary:hover,.stockRow[open] summary {background:var(--wash)}
+.stockRow summary svg {color:var(--muted)}
+.stockRow[open] summary svg {transform:rotate(180deg)}
+.stockRow summary span {min-width:0}
+.stockRow summary :is(strong,small) {display:block; overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stockRow[open] summary :is(strong,small) {white-space:normal;overflow-wrap:anywhere}
+.stockRow summary strong {font-weight:600}
+.stockRow small {color:var(--muted);font-size:var(--type-caption)}
+.stockValue {font-variant-numeric:tabular-nums;text-align:right;text-transform:capitalize}
+.stockValue [data-state="in stock"],.desk .stockMore a {color:var(--accent)}
+.stockValue [data-state="failed"],.desk .stockMore button:last-child {color:var(--danger)}
+.desk .stockMore {padding:12px 14px; font-size:var(--type-label); color:var(--muted); overflow-wrap:anywhere}
+.stockMore p+p {margin-top:6px}
+@media(min-width: 900px){
+  .desk .stockTools {display:flex;gap:10px}
+  .desk .stockTools input {flex:1; font-size:var(--type-body)}
+  .desk .stockTools :is(select,button) {padding-inline:16px}
+  .desk .stockRow summary {padding:10px 18px; font-size:var(--type-body); gap:20px}
+  .stockRow .stockValue {display:grid;grid-template-columns:auto 160px;align-items:center;gap:14px}
+}
+
 .ruleFile span {
   display: grid;
   gap: 4px;
