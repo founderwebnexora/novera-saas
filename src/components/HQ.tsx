@@ -5,6 +5,7 @@ import { api, issue } from '../lib/api';
 import { employeeRoles, industries, milestones, stages } from '../lib/business';
 import { Logo, Demo, ThemeSwitch } from './Site';
 import { supabase } from '../lib/supabase';
+import { AuthenticatorQR } from './AuthenticatorQR';
 const sections: Record<string, string[]> = {
   management: ['overview', 'businesses', 'subscriptions', 'usage', 'integrations', 'support', 'security'],
   sales: ['sales', 'sales/leads', 'sales/follow-ups', 'sales/demo', 'sales/conversions', 'sales/performance'],
@@ -46,12 +47,8 @@ function SignOut() {
     </button>
   );
 }
-function setupQr(uri: string) {
-  const svg = uri.slice(uri.indexOf(',') + 1).trim();
-  return svg.startsWith('<') ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) : uri;
-}
 function MFA() {
-  const [factor, set] = useState<{ id: string; totp?: { qr_code: string; secret: string } }>(),
+  const [factor, set] = useState<{ id: string; totp?: { uri: string; secret: string } }>(),
     [busy, wait] = useState(false),
     [code, typeCode] = useState(''),
     [error, msg] = useState('');
@@ -70,7 +67,7 @@ function MFA() {
         friendlyName: 'Novera ' + Date.now(),
       });
       if (r.error) msg(r.error.message);
-      else set(r.data);
+      else set({ id: r.data.id, totp: { uri: r.data.totp.uri, secret: r.data.totp.secret } });
     } catch {
       msg('Could not start verification. Check your connection and try again.');
     } finally {
@@ -108,17 +105,10 @@ function MFA() {
             {factor.totp ? (
               <>
                 <p>
-                  Scan this QR code in your authenticator app. Use the newly added entry and keep this page
-                  open until verification succeeds.
+                  Scan this personal QR code once in your authenticator app. Keep it private. Each new
+                  sign-in will ask for a fresh six-digit code.
                 </p>
-                {/* Render Supabase's private enrollment QR locally, never through an image service. */}
-                <img
-                  src={setupQr(factor.totp.qr_code)}
-                  width={200}
-                  height={200}
-                  className="mx-auto max-w-full rounded-lg bg-white p-2"
-                  alt="Private authenticator setup QR code"
-                />
+                <AuthenticatorQR uri={factor.totp.uri} />
                 <details>
                   <summary className="cursor-pointer">Can’t scan? Enter a setup key</summary>
                   <p>Choose a time-based key. Keep this key private.</p>

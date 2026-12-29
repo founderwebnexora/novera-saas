@@ -63,8 +63,11 @@ roles = ['management', 'sales'];
 data = await load();
 assert.ok(data.leads && data.usage && !data.staff && !data.projects);
 roles = ['founder'];
+assert.equal((await call('load', 'aal1')).status, 428);
+assert.equal((await call('roles', 'aal1')).status, 428);
 data = await load();
 assert.ok(data.leads && data.usage && data.staff && data.projects);
+assert.equal((await call('load', 'aal1')).status, 428);
 console.log(
   'Passed HQ MFA, expiry, sales ownership, project scope, management, multiple roles and founder checks',
 );
