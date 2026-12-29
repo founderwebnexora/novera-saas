@@ -63,7 +63,7 @@ try {
   assert.equal(await one('select * from claim_reply()'), undefined);
   const capture = async (mobile = false, demo = false, body = 'hello', key = crypto.randomUUID()) => {
     // Avoid simulated inbound and outbound rows sharing the same millisecond.
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await new Promise((resolve) => setTimeout(resolve, 20));
     return one(
       "select capture_message('" +
         a.t +
@@ -191,6 +191,8 @@ try {
   await capture();
   job = await claim();
   assert.ok(await reserve(job));
+  // A previous AI reply must predate the start of the closed period even on coarse Windows clocks.
+  await new Promise((resolve) => setTimeout(resolve, 30));
   await update("availability='closed',closure_note='reply',resume_at=null");
   await capture();
   job = await claim();

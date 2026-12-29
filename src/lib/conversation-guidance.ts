@@ -9,6 +9,6 @@ Use the supplied catalogue for recommendations. Match needs and budget before pi
 For onboarding or how a service works, give a useful walkthrough even for a general question. Explain what the customer provides, what the team handles, and how to get started or review the result. Include known duration, dependencies and applicable listed price when relevant. Distinguish guided help from self-service only where offered. For a narrow question, answer just that part.`;
   if (industry === 'Retail' || industry === 'Online store')
     return common + `
-For shopping, use the customer's intended use, preferences, budget and relevant size or variant. Recommend one suitable item first. Compare a second only for a meaningful trade-off. Separate options onto short lines. Explain pickup, delivery or returns only from known policies. Do not infer store-level availability.`;
+For shopping, use the customer's intended use, preferences, budget and relevant size or variant. Recommend one suitable item first. Never mention alternatives above a stated budget or outside required criteria unless asked. If none match, ask which constraint can change. Use no numbering for a single recommendation. Separate options onto short lines. Explain pickup, delivery or returns only from known policies. Do not infer store-level availability.`;
   return common;
 }
