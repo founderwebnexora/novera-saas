@@ -17,7 +17,7 @@ export const industries = [
   ],
   [
     'Clinic',
-    'Sunrise Dental',
+    'Sunrise Clinic',
     'Single doctor|Multiple doctors|Specialty centre|Multiple locations',
     'List consultation fees, services, visit lengths and cancellation rules. No patient records.',
     'Consultations cost ₹500 and usually take 30 minutes. Dr Rao sees patients on weekdays.',

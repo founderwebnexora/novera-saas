@@ -324,8 +324,13 @@ export function AuthGate({
     let active = true;
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") location.assign("/login");
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") {
+        identify("");
+        location.assign(screen === "hq" ? "/hq/login" : "/login");
+      } else if (screen === "hq" && session && event !== "INITIAL_SESSION") {
+        identify(session.user.email || "");
+      }
     });
     async function init() {
       const { data } = await supabase!.auth.getSession();
@@ -409,7 +414,7 @@ export function AuthGate({
     );
   if (screen === "hq" && email !== null)
     return email ? (
-      <HQ section={section || "overview"} email={email} />
+      <HQ key={email} section={section || "overview"} email={email} />
     ) : (
       <Credentials screen="hq" />
     );

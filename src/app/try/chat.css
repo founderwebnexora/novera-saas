@@ -1,0 +1,174 @@
+.guestTry,
+.tryChat {
+  font-family: 'Inter Variable', system-ui, sans-serif;
+  color: #17271e;
+  line-height: 1.5;
+  color-scheme: light;
+}
+.guestTry {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  background: #eef3f0;
+}
+.tryChat {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #eff4f0;
+  border: 1px solid #dae5de;
+  width: 100%;
+  height: min(640px, 80dvh);
+  min-height: 380px;
+  overflow: hidden;
+  border-radius: 18px;
+  font-size: 14px;
+}
+.guestTry .tryChat {
+  height: 100dvh;
+  min-height: 0;
+  max-width: 640px;
+  border-radius: 0;
+}
+.tryBar,
+.tryChat form {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: white;
+}
+.tryBar {
+  border-bottom: 1px solid #dde7e0;
+}
+.tryBar > span {
+  display: grid;
+  place-items: center;
+  background: #daf3e4;
+  color: #086141;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+.tryBar > div {
+  min-width: 0;
+  flex: 1;
+}
+.tryBar strong,
+.tryChat .tryBar small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tryChat .tryBar small,
+.tryThread > small,
+.tryEmpty p,
+.tryEnd {
+  color: #52665e;
+  font-size: 12px;
+}
+.tryBar button,
+.tryChat form button {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  color: #396050;
+}
+.tryThread {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  overscroll-behavior: contain;
+}
+.tryThread > * {
+  flex-shrink: 0;
+}
+.tryThread > small,
+.tryEnd {
+  text-align: center;
+  padding: 6px 0;
+}
+.tryEmpty {
+  margin: auto;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 10px;
+}
+.tryEmpty p {
+  max-width: 32ch;
+  margin: 0 0 6px;
+}
+.tryEmpty svg {
+  color: #08754b;
+}
+.tryEmpty button {
+  color: #096645;
+  background: white;
+  padding: 10px 15px;
+  border-radius: 22px;
+  font-weight: 550;
+  font-size: 13px;
+  min-height: 44px;
+  border: 1px solid #dbe5df;
+}
+.tryBubble {
+  padding: 10px 14px;
+  max-width: 88%;
+  background: white;
+  align-self: start;
+  border-radius: 4px 16px 16px;
+  box-shadow: 0 1px 2px #082d1814;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.tryBubble.customer {
+  background: #d1f6dd;
+  align-self: end;
+  border-radius: 16px 4px 16px 16px;
+}
+.tryChat form {
+  gap: 8px;
+  padding: 12px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+.tryChat form input,
+.ops.hq .tryChat form input:not([type='checkbox']) {
+  width: 100%;
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  background: #f3f6f5;
+  color: #14231b;
+  border: 0;
+  border-radius: 22px;
+  margin: 0;
+  padding: 11px 15px;
+}
+.tryChat form button {
+  color: white;
+  background: #08764a;
+}
+.tryChat button:disabled {
+  opacity: 0.55;
+}
+.tryThread [role='alert'] {
+  color: #a12430;
+}
+@media (min-width: 680px) {
+  .guestTry .tryChat {
+    height: min(840px, 92dvh);
+    border-radius: 22px;
+    box-shadow: 0 16px 60px #17372812;
+  }
+}

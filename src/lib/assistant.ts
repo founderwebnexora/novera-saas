@@ -31,6 +31,7 @@ export async function answer(
   summary = false,
   clarificationAsked = false,
   memory = "",
+  salesPreviewRep?: string,
 ): Promise<Reply> {
   const r = rulesOf(settings.rules);
   const current = (history.at(-1) || "").replace(/^customer: /, "");
@@ -278,7 +279,9 @@ export async function answer(
       tokensOut * Number(process.env.OPENAI_OUTPUT_USD_PER_MILLION || 0.5)) /
     1e6;
   await read(
-    db.from("usage_events").insert({
+    salesPreviewRep ? db.from("preview_usage").insert({
+      rep: salesPreviewRep, input_tokens: tokensIn, output_tokens: tokensOut, estimated_cost_usd: cost
+    }) : db.from("usage_events").insert({
       tenant_id: tenant,
       provider: "openai",
       event_type: "ai_completion",

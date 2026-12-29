@@ -5,18 +5,29 @@ const id = crypto.randomUUID(),
   other = crypto.randomUUID();
 process.env.SUPABASE_URL = 'https://fixture.invalid';
 process.env.SUPABASE_SECRET_KEY = 'test-server-key';
+let reader = false;
 let roles = [],
   expired = false;
 const queries = [];
 globalThis.fetch = async (url, init) => {
   const u = new URL(url);
   assert.equal(u.hostname, 'fixture.invalid');
-  if (u.pathname === '/auth/v1/user') return Response.json({ id, email: 'user@example.test' });
+  if (u.pathname === '/auth/v1/user')
+    return Response.json({ id, email: 'user@example.test', email_confirmed_at: '2026-01-01' });
   assert.equal(init.method, 'GET');
   const table = u.pathname.split('/').at(-1);
   queries.push([table, u.searchParams]);
   if (table === 'platform_staff' && u.searchParams.has('user_id'))
-    return Response.json([{ user_id: id, roles, active: true, expires_at: expired ? '2001-01-01' : null }]);
+    return Response.json([
+      {
+        user_id: id,
+        email: 'user@example.test',
+        audit_reader: reader,
+        roles,
+        active: true,
+        expires_at: expired ? '2001-01-01' : null,
+      },
+    ]);
   if (table === 'sales_leads' && u.searchParams.get('select') === '*') return Response.json([{ id: other }]);
   return Response.json([]);
 };
@@ -67,6 +78,15 @@ assert.equal((await call('load', 'aal1')).status, 428);
 assert.equal((await call('roles', 'aal1')).status, 428);
 data = await load();
 assert.ok(data.leads && data.usage && data.staff && data.projects);
+assert.ok(
+  !data.audit && !data.activity && !queries.some(([name]) => ['staff_events', 'audit_logs'].includes(name)),
+);
+reader = true;
+data = await load();
+assert.ok(data.audit && data.activity);
+roles = ['management'];
+data = await load();
+assert.ok(!data.audit && !data.activity);
 assert.equal((await call('load', 'aal1')).status, 428);
 console.log(
   'Passed HQ MFA, expiry, sales ownership, project scope, management, multiple roles and founder checks',

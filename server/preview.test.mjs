@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { POST as staff } from '../src/app/api/hq/route.ts';
+import { POST as guest } from '../src/app/api/preview/route.ts';
+import { industries } from '../src/lib/business.ts';
+import { examples } from '../src/lib/sales-preview.ts';
+import jsQR from 'jsqr';
+import { QRCodeSVG } from 'qrcode.react';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import sharp from 'sharp';
+const real = globalThis.fetch,
+  live = process.argv.includes('--live'),
+  id = crypto.randomUUID();
+process.env.SUPABASE_URL = 'https://fixture.invalid';
+process.env.SUPABASE_SECRET_KEY = 'test';
+if (!live) process.env.OPENAI_API_KEY = 'test';
+let row,
+  enabled = true,
+  roles = ['sales'],
+  usage = 0;
+globalThis.fetch = async (url, init) => {
+  const u = new URL(url),
+    b = init.body ? JSON.parse(init.body) : {},
+    table = u.pathname.split('/').at(-1);
+  if (u.hostname === 'api.openai.com') {
+    assert.equal(b.model, 'gpt-6-luna');
+    const payload = JSON.parse(b.input);
+    assert.equal(payload.business.name, 'Maple Place');
+    assert.equal(payload.business.address, 'Jubilee Hills');
+    assert.ok(payload.business.knowledge.includes('425'));
+    assert.equal(payload.catalogue.length, 0);
+    if (live) return real(url, init);
+    return Response.json({
+      status: 'completed',
+      output: [
+        {
+          type: 'message',
+          content: [
+            {
+              type: 'output_text',
+              text: JSON.stringify({ reply: 'Our offer costs ₹425.', products: [], handoff: false }),
+            },
+          ],
+        },
+      ],
+    });
+  }
+  assert.equal(u.hostname, 'fixture.invalid');
+  if (table === 'user') return Response.json({ id, email: 'staff@example.test' });
+  if (table === 'platform_staff') return Response.json([{ active: true, roles, user_id: id }]);
+  if (table === 'check_quota') return Response.json(true);
+  if (table === 'preview_usage') {
+    usage++;
+    assert.equal(b.rep, id);
+    return Response.json(null);
+  }
+  if (table === 'sales_previews') {
+    if (init.method === 'DELETE') {
+      if (u.searchParams.has('token_hash') && u.searchParams.get('rep') === 'eq.' + id) row = null;
+      return Response.json(null);
+    }
+    if (init.method === 'POST') {
+      row = { ...b, expires_at: new Date(Date.now() + 900000).toISOString() };
+      return Response.json({ expires_at: row.expires_at });
+    }
+    assert.ok(u.searchParams.has('expires_at'));
+    return Response.json(
+      row && u.searchParams.get('token_hash') === 'eq.' + row.token_hash
+        ? [{ ...row, platform_staff: { active: enabled, roles } }]
+        : [],
+    );
+  }
+  throw Error('Unexpected table ' + table);
+};
+const call = async (handler, body, aal = 'aal2') =>
+  handler(
+    new Request('https://fixture.invalid/api/' + (handler === staff ? 'hq' : 'preview'), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(handler === staff
+          ? {
+              authorization:
+                'Bearer test.' + Buffer.from(JSON.stringify({ aal })).toString('base64url') + '.test',
+            }
+          : {}),
+      },
+      body: JSON.stringify(body),
+    }),
+  );
+assert.equal(industries.length, 9);
+const brief = {
+  action: 'startPreview',
+  name: 'Maple Place',
+  location: 'Jubilee Hills',
+  language: 'English',
+  industry: 'Retail',
+  items: 'Standard package ₹425',
+};
+assert.equal((await call(staff, brief, 'aal1')).status, 428);
+roles = ['projects'];
+assert.equal((await call(staff, brief)).status, 403);
+roles = ['sales'];
+for (const [industry] of industries) {
+  assert.ok(examples[industry]);
+  const launched = await call(staff, { ...brief, industry });
+  assert.equal(launched.status, 200);
+  const { token } = await launched.json();
+  assert.equal(createHash('sha256').update(token).digest('hex'), row.token_hash);
+  const link = 'https://novera.webnexora.com/try#' + token;
+  const svg = renderToStaticMarkup(createElement(QRCodeSVG, { value: link, size: 192, marginSize: 5 }));
+  const pixels = await sharp(Buffer.from(svg)).ensureAlpha().raw().toBuffer();
+  assert.equal(jsQR(new Uint8ClampedArray(pixels), 192, 192)?.data, link);
+  const open = await call(guest, { token, action: 'open' });
+  assert.deepEqual(Object.keys(await open.json()).sort(), ['expires', 'location', 'name']);
+  const res = await call(guest, {
+    token,
+    question: 'What is your business name, location and standard package price?',
+  });
+  const data = await res.json();
+  if (live) console.log(industry, data.reply || data.error);
+  assert.equal(res.status, 200);
+  assert.match(data.reply, /425/);
+  if (live) {
+    assert.match(data.reply, /Maple Place/i);
+    assert.match(data.reply, /Jubilee Hills/i);
+  }
+  enabled = false;
+  assert.equal((await call(guest, { token, action: 'open' })).status, 410);
+  enabled = true;
+  assert.equal((await call(staff, { action: 'endPreview', token })).status, 200);
+  assert.equal((await call(guest, { token, action: 'open' })).status, 410);
+}
+assert.equal(usage, 9);
+console.log('Passed nine QR round trips, staff rules, separate usage, revocation and guest responses');

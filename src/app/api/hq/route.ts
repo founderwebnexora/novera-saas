@@ -1,4 +1,6 @@
-import { staff, endpoint, read, phone, uuid, clean, requireThat, fail } from '../../../lib/backend.ts';
+import { createHash, randomBytes } from 'node:crypto';
+import { examples } from '../../../lib/sales-preview.ts';
+import { staff, endpoint, read, phone, uuid, quota, clean, requireThat, fail } from '../../../lib/backend.ts';
 import { employeeRoles, stages, scenario } from '../../../lib/business.ts';
 export const POST = endpoint(async ({ db, user, b, request }) => {
   const { employee, can } = await staff(db, user, request);
@@ -20,6 +22,50 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
     if (!founder) q = q.eq('manager_id', id).gt('scope_until', now).lt('step', 6);
     return q;
   };
+  if (action === 'startPreview' || action === 'endPreview') {
+    requireThat(sales);
+    if (action === 'endPreview') {
+      const key = createHash('sha256').update(clean(b.token, 80)).digest('hex');
+      await read(db.from('sales_previews').delete().eq('rep', id).eq('token_hash', key));
+      return;
+    }
+    requireThat(process.env.OPENAI_API_KEY, 'AI preview is unavailable. Check provider settings.', 503);
+    const settings = {
+      industry: clean(b.industry, 40),
+      name: clean(b.name, 80),
+      location: clean(b.location, 120),
+      items: clean(b.items, 1200),
+      language: clean(b.language, 20),
+    };
+    requireThat(
+      Object.hasOwn(examples, settings.industry) &&
+        settings.name &&
+        settings.location &&
+        settings.items &&
+        ['English', 'Hindi', 'Telugu'].includes(settings.language),
+      'Complete the business details.',
+      400,
+    );
+    const lead = b.lead ? uuid(b.lead) : null;
+    if (lead) {
+      const row = await read(db.from('sales_leads').select('owner_id,stage').eq('id', lead).maybeSingle());
+      requireThat(row && row.stage !== 'Do not contact' && (founder || row.owner_id === id));
+    }
+    await quota(db, 'preview-start:' + id, 24);
+    await read(db.from('sales_previews').delete().lt('expires_at', now));
+    const token = randomBytes(32).toString('hex');
+    const token_hash = createHash('sha256').update(token).digest('hex');
+    const session = await read(
+      db
+        .from('sales_previews')
+        .insert({ token_hash, settings, rep: id, lead_id: lead })
+        .select('expires_at')
+        .single(),
+    );
+    if (lead)
+      await read(db.from('sales_events').insert({ lead_id: lead, actor: id, detail: 'Demo link created' }));
+    return { token, expires: session.expires_at };
+  }
   if (action === 'load') {
     const result: Record<string, unknown> = { employee };
     if (sales) {
@@ -41,7 +87,12 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
       result.ratesConfigured =
         Number(process.env.OPENAI_INPUT_USD_PER_MILLION) > 0 &&
         Number(process.env.OPENAI_OUTPUT_USD_PER_MILLION) > 0;
-      const entries = {
+      const auditAllowed =
+        founder &&
+        user.email_confirmed_at &&
+        employee.audit_reader === true &&
+        employee.email === user.email;
+      const entries: Record<string, string[]> = {
         businesses: ['tenants', 'id,name,industry,status,created_at'],
         subscriptions: ['subscriptions', '*'],
         usage: [
@@ -53,13 +104,21 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
           'tenant_id,health_status,webhook_subscribed,last_health_check_at',
         ],
         support: ['support_tickets', '*'],
-        audit: ['staff_events', '*'],
+
         queue: ['background_jobs', 'tenant_id,status,job_type,updated_at'],
-        activity: ['audit_logs', 'actor,tenant_id,action,created_at'],
+        previewUsage: ['preview_usage', 'input_tokens,output_tokens,estimated_cost_usd,occurred_at'],
       };
+      if (auditAllowed) {
+        entries.audit = ['staff_events', 'actor,action,target,created_at'];
+        entries.activity = ['audit_logs', 'actor,tenant_id,action,created_at'];
+      }
       await Promise.all(
         Object.entries(entries).map(async ([key, [table, fields]]) => {
-          result[key] = await read(db.from(table).select(fields).limit(1000));
+          const q = db.from(table).select(fields);
+          if (key === 'queue') q.order('updated_at', { ascending: false });
+          if (['audit', 'activity'].includes(key)) q.order('created_at', { ascending: false });
+          if (['usage', 'previewUsage'].includes(key)) q.order('occurred_at', { ascending: false });
+          result[key] = await read(q.limit(1000));
         }),
       );
       const totals = await read(db.from('sales_leads').select('stage,source,industry'));

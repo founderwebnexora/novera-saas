@@ -1,5 +1,2 @@
-import { AuthGate } from '../../../components/auth/AuthGate';
-export default async function Page({ params }: { params: Promise<{ path?: string[] }> }) {
-  const path = (await params).path || [];
-  return <AuthGate screen="hq" section={path.join('/') || 'overview'} />;
-}
+// The shared HQ layout keeps the authenticated shell alive between sections.
+export default function Page() { return null; }
