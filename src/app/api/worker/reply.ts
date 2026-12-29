@@ -12,7 +12,7 @@ async function processReply(db: DB, j: any) {
     read(
       db
         .from('conversations')
-        .select('mode,needs_response,service_window_expires_at,contacts(wa_id),tenants(status)')
+        .select('mode,needs_response,service_window_expires_at,contacts(wa_id,ai_summary),tenants(status)')
         .eq('tenant_id', t)
         .eq('id', c)
         .single(),
@@ -57,7 +57,9 @@ async function processReply(db: DB, j: any) {
   const mode = () => read(db.rpc('reply_mode', { workspace: t, thread: c, queued: j.created_at }));
   const available = await mode();
   if (!available || available === 'paused') return;
+  let businessTurn: { request_data: unknown; memory: string; lead: boolean } | undefined;
   let reply = '';
+  let turn: 'handoff' | 'clarification' | undefined;
   let items: string[] = [];
   let full = false;
   const catalog = integration.meta_catalog_id || '';
@@ -157,38 +159,45 @@ async function processReply(db: DB, j: any) {
         question,
       ),
     );
-    const result =
+    const context = history.filter(
+      (m) =>
+        !m.is_test &&
+        m.body &&
+        ['customer', 'human', 'ai'].includes(m.sender_type) &&
+        !['failed', 'queued'].includes(m.delivery_status),
+    );
+    const previous = context.find((m) => m.sender_type !== 'customer');
+    const asked = !test && previous?.sender_type === 'ai' && previous.metadata?.turn === 'clarification';
+    const result: Awaited<ReturnType<typeof answer>> =
       available === 'closed' || full
-        ? { reply: full ? 'Browse our catalogue.' : a.closure_note, products: [], handoff: false }
+        ? {
+            reply: full ? 'Browse our catalogue.' : a.closure_note,
+            products: [],
+            handoff: false,
+            clarification: false,
+          }
         : await answer(
             db,
             t,
             { ...settings, goals },
-            test
-              ? [question]
-              : history
-                  .filter((m) => !m.is_test && m.body && ['customer', 'human', 'ai'].includes(m.sender_type))
-                  .reverse()
-                  .map((m) => m.sender_type + ': ' + m.body),
+            test ? [question] : context.reverse().map((m) => m.sender_type + ': ' + m.body),
             test,
             catalog,
+            false,
+            asked,
+            test ? '' : (thread.contacts as any)?.ai_summary || '',
           );
     if ((await mode()) !== available) return;
     items = result.products;
-    if (result.handoff && !test) {
-      await read(db.from('conversations').update({ mode: 'human_only' }).eq('tenant_id', t).eq('id', c));
-      await read(
-        db.from('audit_logs').insert({
-          tenant_id: t,
-          actor: 'assistant',
-          action: 'handoff',
-          entity_type: 'conversation',
-          entity_id: c,
-        }),
-      );
-      return;
-    }
-    reply = result.handoff ? 'Test handoff. A real request would go to staff.' : result.reply;
+    if (!test && result.handoff) turn = 'handoff';
+    else if (!test && result.clarification) turn = 'clarification';
+    else if (!test && (result.request || result.memory || result.lead))
+      businessTurn = {
+        request_data: result.request ?? null,
+        memory: result.memory || '',
+        lead: !!result.lead,
+      };
+    reply = result.handoff && test ? 'Test handoff. A real request would go to staff.' : result.reply;
   }
   if (available === 'drafts' || (await mode()) !== available) return;
   if (items.length || full) {
@@ -206,7 +215,7 @@ async function processReply(db: DB, j: any) {
       const verified = await read(
         db
           .from('meta_catalog_cache')
-          .select('retailer_id')
+          .select('retailer_id,product_url')
           .eq('tenant_id', t)
           .eq('meta_catalog_id', catalog)
           .eq('last_sync_status', 'synced')
@@ -216,6 +225,18 @@ async function processReply(db: DB, j: any) {
           .in('retailer_id', items),
       );
       if (items.some((x) => !verified.some((v) => v.retailer_id === x))) return;
+      if (!cardsEnabled && !test) {
+        // Where WhatsApp product cards are unavailable, only link verified Novera inventory.
+        const links = [...new Set(items)]
+          .flatMap((id) => {
+            const url = verified.find((v) => v.retailer_id === id)?.product_url;
+            return /^HYD-\d{3}$/.test(id) && url === 'https://novera.webnexora.com/vehicles/' + id
+              ? [url]
+              : [];
+          })
+          .slice(0, 3);
+        if (links.length) reply += '\n\n' + links.join('\n');
+      }
     }
   }
   const token = decryptTenantToken({
@@ -225,8 +246,13 @@ async function processReply(db: DB, j: any) {
     keyVersion: integration.token_key_version,
   });
   // Reserve once before a network call. An ambiguous send is reconciled manually, never replayed.
+  const reservation = { job: j.id, token: j.lease, version: a?.revision || 0, answer: reply };
   const mid = await read(
-    db.rpc('reserve_reply', { job: j.id, token: j.lease, version: a?.revision || 0, answer: reply }),
+    turn
+      ? db.rpc('reserve_assistant_turn', { ...reservation, turn })
+      : businessTurn
+        ? db.rpc('reserve_business_reply', { ...reservation, ...businessTurn })
+        : db.rpc('reserve_reply', reservation),
   );
   if (!mid) return;
   const response = await fetch(
@@ -269,11 +295,11 @@ async function processReply(db: DB, j: any) {
       .update({
         last_message_preview: reply.slice(0, 240),
         last_message_at: new Date(),
-        needs_response: false,
+        needs_response: turn === 'handoff',
       })
       .eq('tenant_id', t)
       .eq('id', c)
-      .neq('mode', 'human_only')
+      .eq('mode', turn === 'handoff' ? 'human_only' : thread.mode)
       .lt('last_message_at', j.updated_at),
   );
   if (test && !demo)
@@ -295,15 +321,17 @@ export async function runClaimedReply(db: DB, job: any) {
   } catch (e) {
     // Persist only known categories. Provider errors may contain private data.
     const reason = e instanceof Error ? e.message : '';
-    failure = new Map([
-      ['delivery', 'WhatsApp delivery failed or unconfirmed'],
-      ['The assistant provider is not configured.', 'Missing AI provider configuration'],
-      ['Assistant unavailable. Check model access and usage settings.', 'AI provider rejected request'],
-      ['Limit reached. Please try again later.', 'Workspace rate limit reached'],
-      ['No complete suggestion was returned.', 'AI output incomplete'],
-      ['Invalid response.', 'AI output invalid'],
-      ['Could not complete the operation. Please retry.', 'Database operation failed'],
-    ]).get(reason) ?? (e instanceof Error && e.name === 'TimeoutError' ? 'Provider timeout' : 'Reply processing failed');
+    failure =
+      new Map([
+        ['delivery', 'WhatsApp delivery failed or unconfirmed'],
+        ['The assistant provider is not configured.', 'Missing AI provider configuration'],
+        ['Assistant unavailable. Check model access and usage settings.', 'AI provider rejected request'],
+        ['Limit reached. Please try again later.', 'Workspace rate limit reached'],
+        ['No complete suggestion was returned.', 'AI output incomplete'],
+        ['Invalid response.', 'AI output invalid'],
+        ['Could not complete the operation. Please retry.', 'Database operation failed'],
+      ]).get(reason) ??
+      (e instanceof Error && e.name === 'TimeoutError' ? 'Provider timeout' : 'Reply processing failed');
     status =
       job.attempts >= job.max_attempts || (e instanceof Error && e.message === 'delivery')
         ? 'failed'

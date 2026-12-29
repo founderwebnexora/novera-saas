@@ -144,8 +144,11 @@ function normalizeMetaProduct(item: MetaProduct, tenantId: string, catalogId: st
     availability,
     image_url: imageUrl,
     product_url: item.url ?? null,
+    // Commerce catalogues may report 100 for available single-vehicle listings.
     inventory:
-      Number.isInteger(item.inventory) && Number(item.inventory) >= 0 ? Number(item.inventory) : null,
+      /^HYD-\d{3}$/.test(retailerId) && item.url === 'https://novera.webnexora.com/vehicles/'+retailerId
+        ? (item.inventory===0 || availability!=='in stock' ? 0 : 1)
+        : Number.isInteger(item.inventory) && Number(item.inventory) >= 0 ? Number(item.inventory) : null,
     additional_image_urls: Array.isArray(item.additional_image_urls) ? item.additional_image_urls : [],
     last_sync_status: 'synced',
     last_sync_error: null,

@@ -1,0 +1,188 @@
+.desk .nrStudio {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+.nrGrid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.nrRail {
+  display: flex;
+  overflow: auto;
+  gap: 4px;
+  scrollbar-width: thin;
+  padding-bottom: 5px;
+}
+.nrRail button,
+.nrRequests summary,
+.nrPreview summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 550;
+  min-height: 44px;
+  text-align: left;
+}
+.nrRail button {
+  padding: 10px 14px;
+  white-space: nowrap;
+  color: var(--muted);
+  border-radius: 9px;
+}
+.nrRail button[aria-current='page'] {
+  background: var(--selected);
+  color: var(--primary);
+}
+.nrStudio .sheet {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nrStudio details p {
+  white-space: pre-line;
+  padding: 10px 0;
+  color: var(--muted);
+}
+.nrStudio details summary {
+  padding: 12px 0;
+  cursor: pointer;
+  text-transform: capitalize;
+}
+.nrStudio .sheet h3 {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.nrStudio small,
+.nrRequests small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  font-weight: 400;
+}
+.nrStudio fieldset {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  min-inline-size: 0;
+  display: grid;
+  gap: 12px;
+}
+.nrStudio fieldset legend {
+  font-size: 13px;
+  padding: 0 6px;
+}
+.desk .nrStudio .nrCheck {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  cursor: pointer;
+}
+.desk .nrCheck input[type='checkbox'] {
+  flex: none;
+  appearance: none;
+  width: 42px;
+  height: 24px;
+  min-height: 24px;
+  background: var(--muted);
+  border: none;
+  border-radius: 18px;
+  padding: 3px;
+  cursor: pointer;
+}
+.nrCheck input:after {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  background: white;
+  border-radius: 50%;
+  transition: transform 0.16s;
+}
+.desk .nrCheck input[type='checkbox']:checked {
+  background: var(--primary);
+}
+.nrCheck input:checked:after {
+  transform: translateX(18px);
+}
+.nrCheck:has(:disabled) {
+  opacity: 0.62;
+}
+.nrStudio textarea {
+  resize: vertical;
+  line-height: 1.55;
+}
+.nrStudio footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  border-top: 1px solid var(--line);
+  padding: 12px;
+  background: var(--subtle);
+  border-radius: 12px;
+}
+.desk .nrStudio footer .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.desk .listHead > div {
+  overflow: auto;
+  scrollbar-width: thin;
+  justify-content: flex-start;
+}
+.desk .listHead > div button {
+  white-space: nowrap;
+  flex: none;
+}
+.nrRequests {
+  background: var(--subtle);
+  border-bottom: 1px solid var(--line);
+  padding: 0 16px;
+  max-height: 40%;
+  overflow: auto;
+  flex: none;
+}
+.nrRequests summary,
+.nrPreview summary {
+  line-height: 44px;
+  color: var(--primary);
+}
+.nrRequests section {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+@media (min-width: 960px) {
+  .nrGrid {
+    grid-template-columns: 178px minmax(0, 1fr);
+    gap: 24px;
+  }
+  .nrRail {
+    display: grid;
+    position: sticky;
+    top: 12px;
+  }
+  .nrStudio .sheet {
+    padding: 24px;
+  }
+}
+@media (max-width: 650px) {
+  .desk .nrStudio :is(input, textarea, select) {
+    font-size: 16px;
+  }
+  .nrStudio footer {
+    flex-wrap: wrap;
+  }
+  .nrStudio footer button {
+    width: 100%;
+  }
+}

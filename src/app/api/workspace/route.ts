@@ -6,9 +6,11 @@ import { clean, member, endpoint, read, uuid, requireThat, quota, fail } from '.
 import { validProfile, profile, scenario, capabilities, type Profile } from '../../../lib/business';
 import { google, checkFree, syncBooking } from '../../../lib/google';
 import { answer } from '../../../lib/assistant';
+import { rulesOf } from '../../../lib/rules';
 function sanitize(input: any) {
   const result = profile();
   for (const key of Object.keys(result) as (keyof Profile)[]) {
+    if (key === 'rules') continue;
     if (key === 'goals' || key === 'languages') {
       const allowed = key === 'goals' ? capabilities : ['English', 'Hindi', 'Telugu'];
       result[key] = allowed.filter((x) => input?.[key]?.includes?.(x));
@@ -26,6 +28,12 @@ function sanitize(input: any) {
   } catch {
     fail('Check your time zone, for example Asia/Kolkata.', 400);
   }
+  result.rules = rulesOf(input?.rules);
+  requireThat(
+    !result.rules.followUp || safeText(result.rules.followUp),
+    'Use a short, neutral handover message without greetings.',
+    400,
+  );
   return result;
 }
 export const POST = endpoint(async ({ user, b, db }) => {
@@ -69,6 +77,47 @@ export const POST = endpoint(async ({ user, b, db }) => {
   }
   const m = await member(db, user, t);
   const manage = ['owner', 'admin'].includes(m.role);
+  if (action === 'requests') {
+    const rows = await read(
+      db
+        .from('action_requests')
+        .select('id,conversation_id,proposal,state,created_at,revision')
+        .eq('tenant_id', t)
+        .eq('conversation_id', uuid(b.id))
+        .order('created_at', { ascending: false })
+        .limit(40),
+    );
+    return { rows };
+  }
+  if (action === 'decide') {
+    requireThat(m.role === 'owner' && ['approved', 'declined'].includes(b.decision));
+    requireThat(
+      await read(
+        db.rpc('decide_request', {
+          workspace: t,
+          actor_id: user.id,
+          request_id: uuid(b.request),
+          decision: b.decision,
+        }),
+      ),
+      'Already reviewed, rules changed or the price or stock has changed. Refresh and request a new quote.',
+      409,
+    );
+    return { ok: true };
+  }
+  if (action === 'history') {
+    requireThat(m.role === 'owner');
+    return {
+      rows: await read(
+        db
+          .from('rule_history')
+          .select('profile,revision,saved_at')
+          .eq('tenant_id', t)
+          .order('revision', { ascending: false })
+          .limit(5),
+      ),
+    };
+  }
   if (action === 'mobileSync') {
     requireThat(manage);
     await quota(db, 'mobileSync:' + t, 30, 60);
@@ -560,6 +609,18 @@ export const POST = endpoint(async ({ user, b, db }) => {
         'Add your hours, services or products, language and handoff instructions.',
         400,
       );
+    if (a?.finished) {
+      requireThat(
+        editing && b.confirmed === true && m.role === 'owner' && Number(b.revision) === a.revision,
+        'The owner must confirm edits to the current profile. Reload settings if it changed.',
+        409,
+      );
+      requireThat(
+        a.deployment !== 'autopilot' || v.industry !== 'Clinic',
+        'Pause Autopilot before switching to a clinic.',
+        409,
+      );
+    }
     const unchanged = a && JSON.stringify(sanitize(a.draft)) === JSON.stringify(v);
     const patch = {
       tenant_id: t,
@@ -572,14 +633,21 @@ export const POST = endpoint(async ({ user, b, db }) => {
         : {
             revision: (a?.revision || 0) + 1,
             tested: null,
-            deployment: 'off',
+            ...(editing && a?.deployment === 'autopilot'
+              ? { published: v, approved: a.revision + 1, approved_by: user.id }
+              : { deployment: 'off' }),
             test_until: null,
             tester: null,
           }),
     };
     const saved = await read(
       (a
-        ? db.from('assistants').update(patch).eq('tenant_id', t).eq('revision', Number(b.revision))
+        ? db
+            .from('assistants')
+            .update(patch)
+            .eq('tenant_id', t)
+            .eq('revision', Number(b.revision))
+            .eq('deployment', a.deployment)
         : db.from('assistants').insert(patch)
       )
         .select('*')
@@ -652,7 +720,13 @@ export const POST = endpoint(async ({ user, b, db }) => {
         .eq('health_status', 'healthy')
         .maybeSingle(),
     );
-    const res = await answer(db, t, a.draft, [q], true, connection?.meta_catalog_id || '');
+    const prior = clean(b.clarification?.question, 500);
+    const followUp = clean(b.clarification?.reply, 420);
+    const asked = Boolean(
+      prior && followUp && b.clarification?.tenantId === t && b.clarification?.revision === a.revision,
+    );
+    const history = asked ? ['customer: ' + prior, 'ai: ' + followUp, 'customer: ' + q] : [q];
+    const res = await answer(db, t, a.draft, history, true, connection?.meta_catalog_id || '', false, asked);
     if (!res.handoff) await update({ tested: a.revision });
     return res;
   }
@@ -675,16 +749,12 @@ export const POST = endpoint(async ({ user, b, db }) => {
         409,
       );
       requireThat(
-        process.env.CRON_SECRET && process.env.OPENAI_API_KEY,
-        'Configure the worker and AI provider before activation.',
+        process.env.OPENAI_API_KEY?.trim(),
+        'Your assistant is temporarily unavailable. Contact Novera support.',
         503,
       );
 
-      requireThat(
-        a.tested === a.revision && b.approve === true,
-        'Preview a reply with your saved rules before activating Autopilot.',
-        409,
-      );
+      requireThat(b.approve === true, 'Confirm activation to start automatic replies.', 409);
       if (mode === 'autopilot')
         requireThat(
           autopilotEnabled() && a.draft.industry !== 'Clinic',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { encryptTenantToken } from './crypto.ts';
 import { deliverInbound } from '../src/app/api/worker/reply.ts';
-import {database} from '../src/lib/backend.ts';
+import { database } from '../src/lib/backend.ts';
 import { POST } from '../src/app/api/worker/route.ts';
 import { profile, capabilities } from '../src/lib/business.ts';
 import { randomBytes } from 'node:crypto';
@@ -21,10 +21,20 @@ Object.assign(process.env, {
   WHATSAPP_VERIFIED_CATALOGS: t + ':1234:1235',
 });
 const key = encryptTenantToken('only-this-tenant-credential');
-const published = { ...profile('Example', 'Retail'), goals: capabilities, privateField: 'private-test-value' };
+const published = {
+  ...profile('Example', 'Retail'),
+  goals: capabilities,
+  privateField: 'private-test-value',
+};
 const session = crypto.randomUUID();
-let inboundLease=null, sends=0;
-let demo = false, expired = false;
+let inboundLease = null,
+  sends = 0;
+let demo = false,
+  expired = false;
+let clarification = false,
+  previousTurn = false,
+  reservedTurn,
+  teamPending;
 let mode = 'normal',
   human = false,
   reply = 'One black shirt for ₹500.',
@@ -39,6 +49,11 @@ globalThis.fetch = async (source, init) => {
   events.push(path);
   const b = init.body ? JSON.parse(init.body) : {};
   if (u.hostname === 'api.openai.com') {
+    assert.match(b.instructions, /Platform safeguards take priority/);
+    if (ask === 'Which AI agent do you offer?') {
+      assert.equal(JSON.parse(b.input).catalogue[0].name, 'Black shirt');
+      assert.ok(!init.body.includes('this-tenant-shirt'));
+    }
     assert.equal(b.model, 'gpt-6-luna');
     assert.equal(b.store, false);
     assert.equal(b.reasoning.effort, 'none');
@@ -55,7 +70,9 @@ globalThis.fetch = async (source, init) => {
       output: [
         {
           type: 'message',
-          content: [{ type: 'output_text', text: JSON.stringify({ reply, products, handoff: false }) }],
+          content: [
+            { type: 'output_text', text: JSON.stringify({ reply, products, clarification, handoff: false }) },
+          ],
         },
       ],
     });
@@ -65,28 +82,46 @@ globalThis.fetch = async (source, init) => {
     assert.equal(b.to, '919999999999');
     assert.equal(new Headers(init.headers).get('authorization'), 'Bearer only-this-tenant-credential');
     assert.ok(u.pathname.endsWith('/1234/messages'));
-    assert.ok(events.includes('reserve_reply'));
-    if (demo) assert.deepEqual(b.text, { body: reply });
+    assert.ok(events.includes('reserve_reply') || events.includes('reserve_assistant_turn'));
+    if (reservedTurn) {
+      assert.equal(b.type, 'text');
+      assert.equal(
+        b.text.body,
+        reservedTurn === 'handoff' ? 'I’m passing this to our team so they can help you here.' : reply,
+      );
+    } else if (demo) assert.deepEqual(b.text, { body: reply });
     else if (ask === 'catalogue') assert.equal(b.interactive.type, 'catalog_message');
     else assert.equal(b.interactive.action.product_retailer_id, 'this-tenant-shirt');
     return ok({ messages: [{ id: 'receipt' }] });
   }
   assert.equal(u.hostname, 'fixture.invalid');
-  if (path==='messages' && u.searchParams.has('wamid')) {
-    assert.equal(u.searchParams.get('tenant_id'),'eq.'+t);
-    assert.equal(u.searchParams.get('sender_type'),'eq.customer');
-    return ok([{id:mid}]);
+  if (path === 'messages' && u.searchParams.has('wamid')) {
+    assert.equal(u.searchParams.get('tenant_id'), 'eq.' + t);
+    assert.equal(u.searchParams.get('sender_type'), 'eq.customer');
+    return ok([{ id: mid }]);
   }
-  if (path==='background_jobs' && u.searchParams.has('job_type')){
-    assert.equal(u.searchParams.get('tenant_id'),'eq.'+t);
-    assert.equal(u.searchParams.get('message_id'),'eq.'+mid);
-    assert.equal(u.searchParams.get('job_type'),'eq.reply');
-    if(init.method==='GET')return ok([{id:job,attempts:0,max_attempts:5,status:'queued',next_retry_at:new Date().toISOString()}]);
-    assert.equal(u.searchParams.get('status'),'eq.queued');
-    assert.equal(u.searchParams.get('attempts'),'eq.0');
-    if(inboundLease)return ok([]);
-    inboundLease=b.lease;
-    return ok({tenant_id:t,conversation_id:c,id:job,message_id:mid,payload:{},created_at:new Date().toISOString(),max_attempts:5,...b});
+  if (path === 'background_jobs' && u.searchParams.has('job_type')) {
+    assert.equal(u.searchParams.get('tenant_id'), 'eq.' + t);
+    assert.equal(u.searchParams.get('message_id'), 'eq.' + mid);
+    assert.equal(u.searchParams.get('job_type'), 'eq.reply');
+    if (init.method === 'GET')
+      return ok([
+        { id: job, attempts: 0, max_attempts: 5, status: 'queued', next_retry_at: new Date().toISOString() },
+      ]);
+    assert.equal(u.searchParams.get('status'), 'eq.queued');
+    assert.equal(u.searchParams.get('attempts'), 'eq.0');
+    if (inboundLease) return ok([]);
+    inboundLease = b.lease;
+    return ok({
+      tenant_id: t,
+      conversation_id: c,
+      id: job,
+      message_id: mid,
+      payload: {},
+      created_at: new Date().toISOString(),
+      max_attempts: 5,
+      ...b,
+    });
   }
   if (path === 'claim_reply')
     return ok([
@@ -94,7 +129,7 @@ globalThis.fetch = async (source, init) => {
         tenant_id: t,
         conversation_id: c,
         id: job,
-        payload: demo ? {demo: session} : {},
+        payload: demo ? { demo: session } : {},
         message_id: mid,
         lease,
         created_at: new Date().toISOString(),
@@ -110,13 +145,15 @@ globalThis.fetch = async (source, init) => {
     return ok(mode);
   }
   if (path === 'search_products') {
+    if (ask === 'Which AI agent do you offer?') return ok([]);
     assert.equal(b.workspace, t);
     assert.equal(b.catalog, '1235');
     return ok([
       { retailer_id: 'this-tenant-shirt', name: 'Black shirt', price_amount: 500, currency: 'INR' },
     ]);
   }
-  if (path === 'reserve_reply') {
+  if (path === 'reserve_reply' || path === 'reserve_assistant_turn') {
+    reservedTurn = b.turn;
     assert.equal(b.token, inboundLease || lease);
     return ok(block ? null : 'outbound');
   }
@@ -124,13 +161,13 @@ globalThis.fetch = async (source, init) => {
     assert.equal(u.searchParams.get('id'), 'eq.' + session);
     assert.equal(u.searchParams.get('sender'), 'eq.919999999999');
     assert.ok(u.searchParams.has('expires_at'));
-    return ok(expired ? [] : [{id:session, industry:'Clinic', language:'English', business:'Demo'}]);
+    return ok(expired ? [] : [{ id: session, industry: 'Clinic', language: 'English', business: 'Demo' }]);
   }
   if (path === 'background_jobs' && u.searchParams.has('message_id')) {
-    assert.equal(u.searchParams.get('tenant_id'),'eq.' + t);
-    assert.equal(u.searchParams.get('conversation_id'),'eq.' + c);
-    assert.equal(u.searchParams.get('payload->>demo'),'eq.' + session);
-    return ok([{message_id:mid},{message_id:'earlier'}]);
+    assert.equal(u.searchParams.get('tenant_id'), 'eq.' + t);
+    assert.equal(u.searchParams.get('conversation_id'), 'eq.' + c);
+    assert.equal(u.searchParams.get('payload->>demo'), 'eq.' + session);
+    return ok([{ message_id: mid }, { message_id: 'earlier' }]);
   }
   if (path === 'background_jobs') {
     if (!process.env.OPENAI_API_KEY) {
@@ -148,7 +185,10 @@ globalThis.fetch = async (source, init) => {
     return ok(null);
   }
   assert.equal(u.searchParams.get('tenant_id'), 'eq.' + t);
-  if (init.method === 'PATCH') return ok(null);
+  if (init.method === 'PATCH') {
+    if (path === 'conversations') teamPending = b.needs_response;
+    return ok(null);
+  }
   if (path === 'conversations')
     return ok({
       contacts: { wa_id: '919999999999' },
@@ -161,15 +201,38 @@ globalThis.fetch = async (source, init) => {
     return ok([{ approved: 1, revision: 1, published, draft: published, deployment: 'autopilot' }]);
   if (path === 'messages') {
     assert.equal(u.searchParams.get('conversation_id'), 'eq.' + c);
-    if (demo) return ok([
-      {id:mid,body:ask,sender_type:'customer',is_test:true},
-      {id:'earlier',body:'Earlier question',sender_type:'customer',is_test:true},
-      {id:'private',body:'another-session',sender_type:'customer',is_test:true},
+    if (demo)
+      return ok([
+        { id: mid, body: ask, sender_type: 'customer', is_test: true },
+        { id: 'earlier', body: 'Earlier question', sender_type: 'customer', is_test: true },
+        { id: 'private', body: 'another-session', sender_type: 'customer', is_test: true },
+      ]);
+    return ok([
+      { id: mid, body: ask, sender_type: 'customer', is_test: false },
+      ...(previousTurn
+        ? [
+            {
+              sender_type: 'ai',
+              body: 'Which item?',
+              metadata: { turn: 'clarification' },
+              delivery_status: 'read',
+            },
+          ]
+        : []),
     ]);
-    return ok([{ id: mid, body: ask, sender_type: 'customer', is_test: false }]);
   }
   if (path === 'meta_catalog_cache') {
     assert.equal(u.searchParams.get('meta_catalog_id'), 'eq.1235');
+    if (u.searchParams.get('limit') === '24') {
+      assert.equal(u.searchParams.get('tenant_id'), 'eq.' + t);
+      assert.equal(u.searchParams.get('availability'), 'eq.in stock');
+      assert.equal(u.searchParams.get('last_sync_status'), 'eq.synced');
+      assert.match(u.searchParams.get('meta_synced_at'), /^gt\./);
+      assert.ok(u.searchParams.get('or').includes('inventory.gt.0'));
+      return ok([
+        { retailer_id: 'this-tenant-shirt', name: 'Black shirt', price_amount: 500, currency: 'INR' },
+      ]);
+    }
     return ok([{ retailer_id: 'this-tenant-shirt' }]);
   }
   if (path === 'whatsapp_integrations') {
@@ -187,6 +250,7 @@ globalThis.fetch = async (source, init) => {
 };
 async function run() {
   events = [];
+  reservedTurn = teamPending = undefined;
   const res = await POST(
     new Request('https://fixture.invalid/api/worker', { headers: { authorization: 'Bearer ' + secret } }),
   );
@@ -194,19 +258,48 @@ async function run() {
   return events.includes('messages') && events.filter((x) => x === 'messages').length === 3;
 }
 delete process.env.OPENAI_API_KEY;
-const missingKey = await POST(new Request('https://fixture.invalid/api/worker', {
-  headers: { authorization: 'Bearer ' + secret },
-}));
+const missingKey = await POST(
+  new Request('https://fixture.invalid/api/worker', {
+    headers: { authorization: 'Bearer ' + secret },
+  }),
+);
 assert.equal((await missingKey.json()).status, 'retrying');
 assert.ok(!events.includes('reserve_reply'));
 process.env.OPENAI_API_KEY = 'test';
 assert.ok(await run());
+ask = 'Which AI agent do you offer?';
+assert.ok(await run());
+assert.ok(events.includes('responses'));
+ask = 'Can I talk to an agent?';
+assert.ok(await run());
+assert.equal(reservedTurn, 'handoff');
+assert.equal(teamPending, true);
+assert.ok(!events.includes('responses') && !events.includes('reserve_reply'));
+ask = 'That one';
+reply = 'Which item do you mean?';
+clarification = true;
+assert.ok(await run());
+assert.equal(reservedTurn, 'clarification');
+assert.equal(teamPending, false);
+previousTurn = true;
+assert.ok(await run());
+assert.equal(reservedTurn, 'handoff');
+assert.equal(teamPending, true);
+clarification = false;
+reply = 'One black shirt for ₹500.';
+ask = 'Black shirts?';
+assert.ok(await run());
+assert.equal(reservedTurn, undefined);
+assert.equal(teamPending, false);
+previousTurn = false;
 mode = 'paused';
 await run();
 assert.ok(!events.includes('responses') && !events.includes('reserve_reply'));
 mode = 'drafts';
 await run();
-assert.ok(!events.includes('responses') && !events.includes('ai_suggestions') && !events.includes('reserve_reply'));
+assert.ok(
+  !events.includes('responses') && !events.includes('ai_suggestions') && !events.includes('reserve_reply'),
+);
 mode = 'limited';
 assert.ok(await run());
 mode = 'normal';
@@ -246,15 +339,15 @@ console.log(
   'Passed simulated tenant worker, catalogue, disabled legacy drafts, limited, pause, takeover, invalid product and stale send tests',
 );
 
-demo=false;
-process.env.ENABLE_WHATSAPP_DEMO='false';
-ask='Black shirts?';
-reply='One black shirt for ₹500.';
-products=[1];
-events=[];
-sends=0;
-await Promise.all([deliverInbound(database(),t,'inbound'),deliverInbound(database(),t,'inbound')]);
-assert.equal(sends,1,events.join(','));
-assert.equal(events.filter(x=>x==='reserve_reply').length,1);
+demo = false;
+process.env.ENABLE_WHATSAPP_DEMO = 'false';
+ask = 'Black shirts?';
+reply = 'One black shirt for ₹500.';
+products = [1];
+events = [];
+sends = 0;
+await Promise.all([deliverInbound(database(), t, 'inbound'), deliverInbound(database(), t, 'inbound')]);
+assert.equal(sends, 1, events.join(','));
+assert.equal(events.filter((x) => x === 'reserve_reply').length, 1);
 assert(!events.includes('claim_reply'));
 console.log('Passed duplicate webhook delivery and tenant-specific job claim');

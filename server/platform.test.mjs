@@ -12,6 +12,8 @@ try {
     'migrations/20261226193000_novera_platform.sql',
     'migrations/20261228142740_owner_autopilot.sql',
     'migrations/20261228143354_autopilot_default.sql',
+    'migrations/20261228180000_reserve_assistant_turn.sql',
+    'migrations/20261229103000_business_actions.sql',
   ])
     await db.exec(readFileSync('supabase/' + file, 'utf8'));
   const one = async (q) => (await db.query(q)).rows[0];
@@ -59,8 +61,10 @@ try {
   );
   assert.equal((await one('select * from claim_reply()')).tenant_id, a.t);
   assert.equal(await one('select * from claim_reply()'), undefined);
-  const capture = (mobile = false, demo = false, body = 'hello', key = crypto.randomUUID()) =>
-    one(
+  const capture = async (mobile = false, demo = false, body = 'hello', key = crypto.randomUUID()) => {
+    // Avoid simulated inbound and outbound rows sharing the same millisecond.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return one(
       "select capture_message('" +
         a.t +
         "','123','" +
@@ -73,6 +77,7 @@ try {
         demo +
         ') as ok',
     );
+  };
   const init = (
     await one(
       "select start_workspace('" + a.u + '\',\'{"name":"Acme","industry":"Clinic","plan":"self"}\') as id',
@@ -124,6 +129,52 @@ try {
   assert.ok(await reserve(job));
   const update = async (fields) =>
     db.exec('update assistants set ' + fields + " where tenant_id='" + a.t + "'");
+  await db.exec(
+    "insert into tenant_memberships(tenant_id,user_id,role,display_name,email) values('" +
+      a.t +
+      "','" +
+      a.u +
+      "','owner','Test','owner@example.test') on conflict do nothing",
+  );
+  await capture();
+  job = await claim();
+  const request =
+    "select reserve_business_reply('" +
+    job.id +
+    "','" +
+    job.lease +
+    "',1,'Checking','{\"kind\":\"payment\",\"automatic\":false}','Needs a price',false) as id";
+  assert.ok((await one(request)).id);
+  assert.equal((await one(request)).id, null);
+  const req = await one('select * from action_requests');
+  const decide = async (t, u) =>
+    (await one("select decide_request('" + t + "','" + u + "','" + req.id + "','approved') ok")).ok;
+  assert.equal(await decide(b.t, a.u), false);
+  assert.equal(await decide(a.t, b.u), false);
+  assert.equal(await decide(a.t, a.u), true);
+  assert.equal(await decide(a.t, a.u), false);
+  assert.equal(
+    (await one("select ai_summary from contacts where id='" + a.c + "'")).ai_summary,
+    'Needs a price',
+  );
+  await db.exec(`update whatsapp_integrations set meta_catalog_id='42' where tenant_id='${a.t}';
+    insert into meta_catalog_cache(tenant_id,meta_catalog_id,retailer_id,name,description,category,price_amount,image_url,inventory,availability) values('${a.t}','42','x','Test item','Test','Products',500,'https://example.test/x',1,'in stock');`);
+  await capture();
+  job = await claim();
+  const proposed = `select reserve_business_reply('${job.id}','${job.lease}',1,'Checking','{"kind":"quote","automatic":false,"sku":"x","currency":"INR","total":50000,"quantity":1}','',false) id`;
+  await assert.rejects(one(proposed.replace('"automatic":false', '"automatic":true')), /not authorised/);
+  assert.ok((await one(proposed)).id);
+  const pending = await one("select id from action_requests where state='pending'");
+  await db.exec('update meta_catalog_cache set price_amount=501');
+  assert.equal(
+    (await one(`select decide_request('${a.t}','${a.u}','${pending.id}','approved') ok`)).ok,
+    false,
+  );
+  await db.exec('update meta_catalog_cache set price_amount=500');
+  assert.equal(
+    (await one(`select decide_request('${a.t}','${a.u}','${pending.id}','approved') ok`)).ok,
+    true,
+  );
   await capture();
   job = await claim();
   await update("availability='paused'");
@@ -233,6 +284,7 @@ try {
   await assert.rejects(one('select * from claim_reply()'), /permission denied/);
   console.log('Passed schema, ownership, role grants, foreign keys, RLS and single-claim queue checks');
 } catch (e) {
+  console.error(e.stack?.split('\n').slice(-3));
   console.error(
     e.message,
     e.detail,

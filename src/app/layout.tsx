@@ -4,6 +4,7 @@ import './globals.css';
 import './novera.css';
 import '@fontsource-variable/inter/index.css';
 import './dashboard.css';
+import './rules.css';
 export const metadata: Metadata = {
   title: { default: 'Novera AI · Your WhatsApp business assistant', template: '%s · Novera AI' },
   description:

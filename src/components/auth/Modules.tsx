@@ -3,8 +3,10 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, issue } from '../../lib/api';
 import { Availability } from './Availability';
+import { RuleStudio } from './RuleStudio';
 import { ProfileEditor } from './ProfileEditor';
 import {
+  ShieldCheck,
   Building2,
   FileText,
   Users,
@@ -28,6 +30,12 @@ export function Settings({
 }) {
   const { tenantId, wa, manage, owner, business } = setup;
   const [hasReview, showReview] = useState(setup.hasReview);
+  const [clarification, remember] = useState<{
+    tenantId: string;
+    revision: number;
+    question: string;
+    reply: string;
+  } | null>(null);
   const [a, set] = useState(setup.assistant),
     [msg, notice] = useState(''),
     [busy, wait] = useState(false),
@@ -66,16 +74,16 @@ export function Settings({
     if (sessionStorage.getItem('prefProfile')) {
       sessionStorage.removeItem('prefProfile');
       select('Business profile');
-      notice('Profile saved. Test your changes to activate Autopilot.');
+      notice('Business profile updated.');
     }
   }, []);
-  const [editing, edit] = useState(false);
+
   const groups = [
     {
       label: 'Business',
       items: [
-        ['Business profile', Building2, ready],
-        ['Business rules', FileText, ready],
+        ['Business profile', Building2, ready && owner],
+        ['Business rules', FileText, ready && owner],
         ['Team access', Users, owner && !setup.legacy],
       ],
     },
@@ -83,9 +91,14 @@ export function Settings({
       label: 'AI agent',
       items: [
         ['Activation', Power, ready],
+        ['Personality', Users, ready && owner],
 
         ['Availability', Clock3, ready],
       ],
+    },
+    {
+      label: 'Automations',
+      items: [['Permissions', ShieldCheck, ready && owner]],
     },
     {
       label: 'Integrations',
@@ -99,7 +112,6 @@ export function Settings({
   const page = groups.some((g) => g.items.some((i) => i[0] === view)) ? view : 'WhatsApp';
   const go = (name: string) => {
     if (
-      page === 'Business profile' &&
       name !== page &&
       document.querySelector('.prefEditor[data-dirty=true]') &&
       !confirm('Discard unsaved profile changes?')
@@ -110,7 +122,7 @@ export function Settings({
 
     document.querySelector('.deskBody')?.scrollTo(0, 0);
   };
-  const tested = a?.tested === a?.revision;
+
   const connected = wa?.health_status === 'healthy' && wa.webhook_subscribed;
   const blocked = setup.demoOnly
     ? 'This number is reserved for sales demos.'
@@ -122,13 +134,13 @@ export function Settings({
           ? 'Automatic replies are unavailable for clinics.'
           : !setup.allowAutopilot
             ? 'Autopilot is disabled on this server. Ask Novera support to enable it.'
-            : !tested
-              ? 'Send a preview question to unlock Autopilot.'
-              : '';
+            : '';
   const descriptions: Record<string, string> = {
     'Business profile': 'Keep your public details and opening hours up to date.',
     'Business rules': 'Manage what your agent knows, asks and hands over to staff.',
-    Activation: 'Try a customer question here. Preview replies stay in this dashboard.',
+    Personality: 'Choose how replies sound and how much detail to include.',
+    Permissions: 'Choose what your assistant may do and when to ask for approval.',
+    Activation: 'Control automatic replies. Previewing a conversation is optional.',
 
     Availability: 'Set temporary pauses or limit when your agent replies.',
     WhatsApp: 'Manage the number used for customer conversations.',
@@ -181,20 +193,8 @@ export function Settings({
           </section>
         </header>
         {page === 'Business profile' && <ProfileEditor key={a.revision} a={a} save={save} />}
-        {page === 'Business rules' && (
-          <>
-            <button className="ruleFile" onClick={() => edit(true)}>
-              <FileText size={24} />
-              <span>
-                <b>Business rules</b>
-                <small>
-                  {a.draft.languages.join(', ')} · {tested ? 'Tested' : 'Needs a test'}
-                </small>
-              </span>
-              <ChevronRight size={18} />
-            </button>
-            {editing && <ProfileEditor rules a={a} save={save} close={() => edit(false)} />}
-          </>
+        {['Personality', 'Permissions', 'Business rules'].includes(page) && (
+          <RuleStudio section={page} key={page + a.revision} a={a} tenantId={tenantId} save={save} />
         )}
         {page === 'Team access' && <Team tenantId={tenantId} />}
         {page === 'Calendar' && <Google tenantId={tenantId} />}
@@ -254,9 +254,7 @@ export function Settings({
             <section className="sheet stack activationPanel">
               <div className="flexline">
                 <h3>Autopilot</h3>
-                <span className="prefTag">
-                  {a.deployment === 'autopilot' ? 'Enabled' : tested ? 'Tested' : 'Off'}
-                </span>
+                <span className="prefTag">{a.deployment === 'autopilot' ? 'Enabled' : 'Off'}</span>
               </div>
               {a.deployment === 'autopilot' && (
                 <>
@@ -296,35 +294,6 @@ export function Settings({
                   Activating Autopilot will end the current test and allow automatic replies to new customers.
                 </p>
               )}
-              <Chat
-                key={a.revision}
-                industry={a.draft.industry}
-                name={a.draft.name}
-                onAsk={async (question) => {
-                  preview(true);
-                  notice('');
-                  try {
-                    const result = await api('workspace', {
-                      action: 'preview',
-                      tenantId,
-                      revision: a.revision,
-                      question,
-                    });
-                    if (result.handoff) {
-                      notice(
-                        'This question needs a team member. Try asking about your services or opening hours.',
-                      );
-                    } else {
-                      set((current: any) =>
-                        current.revision === a.revision ? { ...current, tested: a.revision } : current,
-                      );
-                    }
-                    return result.reply;
-                  } finally {
-                    preview(false);
-                  }
-                }}
-              />
               {a.deployment !== 'autopilot' && (
                 <>
                   {blocked ? (
@@ -336,11 +305,18 @@ export function Settings({
                       paused.
                     </p>
                   )}
-                  {tested && owner && (
+                  {owner && (
                     <button
                       className="btn"
                       disabled={busy || previewing || !!blocked}
-                      onClick={() => run('deploy', { mode: 'autopilot', approve: true })}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            'Enable automatic replies on this WhatsApp number? Chats under human review will stay paused.',
+                          )
+                        )
+                          void run('deploy', { mode: 'autopilot', approve: true });
+                      }}
                     >
                       {busy ? 'Activating…' : 'Activate Autopilot'}
                     </button>
@@ -358,10 +334,50 @@ export function Settings({
               )}
               {a.deployment !== 'autopilot' && msg && <p role="status">{msg}</p>}
             </section>
+            <details className="sheet nrPreview">
+              <summary>Preview replies</summary>
+              <p>Try a conversation here without sending a WhatsApp message.</p>
+              <Chat
+                key={a.revision}
+                industry={a.draft.industry}
+                name={a.draft.name}
+                onAsk={async (question) => {
+                  preview(true);
+                  notice('');
+                  try {
+                    const result = await api('workspace', {
+                      action: 'preview',
+                      tenantId,
+                      revision: a.revision,
+                      question,
+                      clarification:
+                        clarification?.tenantId === tenantId && clarification?.revision === a.revision
+                          ? clarification
+                          : undefined,
+                    });
+                    remember(
+                      result.clarification
+                        ? { tenantId, revision: a.revision, question, reply: result.reply }
+                        : null,
+                    );
+                    if (result.handoff) notice('Preview only. Staff would take over this conversation.');
+                    if (result.request)
+                      notice(
+                        result.request.automatic
+                          ? 'Preview quotation only.'
+                          : 'Preview only. This would need owner approval.',
+                      );
+                    return result.reply;
+                  } finally {
+                    preview(false);
+                  }
+                }}
+              />
+            </details>
             <section className="sheet stack">
               {[
                 [connected ? 'Connected' : 'Connect number', 'WhatsApp'],
-                ['Edit', 'Business rules'],
+                ...(owner ? [['Edit', 'Business rules']] : []),
                 [
                   a.availability === 'normal'
                     ? Object.keys(a.weekly || {}).length
@@ -398,6 +414,7 @@ export function Settings({
       profile: v,
       step: 5,
       settings: true,
+      confirmed: true,
     });
     if (page === 'Business profile' && result.assistant.revision !== a.revision) {
       sessionStorage.setItem('prefProfile', 'yes');
@@ -407,11 +424,10 @@ export function Settings({
     set(result.assistant);
     onAssistant?.(result.assistant);
 
-    edit(false);
     notice(
       result.assistant.revision === a.revision
         ? 'No changes.'
-        : 'Saved. Test your changes to activate Autopilot.',
+        : 'Saved. Your Autopilot setting is unchanged.',
     );
   }
 }

@@ -142,6 +142,7 @@ export const authPages = [
   'workspaces',
 ];
 export type Profile = {
+  rules?: import('./rules').Rules;
   name: string;
   industry: string;
   structure: string;
