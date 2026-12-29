@@ -31,13 +31,13 @@ In another terminal, run `npm run test:http -- http://127.0.0.1:3000`. This chec
 3. Set APP_PUBLIC_URL to the canonical origin. Allow the /workspaces and /reset-password callback URLs in Supabase Auth. Enable email verification and TOTP. Create the founder through Auth and independently verify the account. Run the following once in the trusted SQL console with the actual confirmed UUID. Verify exactly one row was inserted.
 
 ```sql
-insert into public.platform_staff(user_id,email,roles)
-select id, lower(email), array['founder']::text[]
+insert into public.platform_staff(user_id,email,roles,founder_slot)
+select id, lower(email), array['founder']::text[], 1
 from auth.users
 where id = '<verified-founder-uuid>'::uuid and email_confirmed_at is not null;
 ```
 
-4. Sign in to /hq, enrol the authenticator and verify staff access with separate fictional sales, projects and management accounts. Only the founder grants staff roles. Customer team invitations are accepted in Workspaces by a verified matching email. They do not send an email.
+4. Sign in to /hq, enrol the authenticator and verify staff access with separate fictional sales, projects and management accounts. Only founders grant staff roles. Additional verified founders require a distinct free slot from 2 to 5 in the trusted SQL console. Customer team invitations are accepted in Workspaces by a verified matching email. They do not send an email.
 5. Set TOKEN_ENCRYPTION_KEY to 32 random bytes encoded as 64 hex characters. Preserve existing keys for existing integrations. Set WEBHOOK_PUBLIC_BASE_URL to the public HTTPS app origin. Connect a test number in Settings, then verify the tenant-specific /api/webhooks/whatsapp/:tenantSlug callback. Manual credentials belong in Settings. Optional Embedded Signup also requires a configured Meta provider app, login configuration and provider secret.
 6. The assistant is pinned to gpt-6-luna with reasoning disabled and no fallback. Configure OPENAI_API_KEY, per-million-token rates and a high-entropy CRON_SECRET. Keep ENABLE_AUTOPILOT false for the initial pilot. Configure a dedicated noncustomer test workspace for NOVERA_DEMO_TENANT and its digits-only NOVERA_DEMO_NUMBER. Without those values use the browser sample.
 7. Run `npm run worker` on a supervised Node host using the same CRON_SECRET and a trusted WORKER_ORIGIN. The loop calls POST /api/worker with a bearer token. Each call leases one due job. Review failed and uncertain sends with the provider before retrying. Stop the worker and pause the assistant from Settings if there is a delivery issue.

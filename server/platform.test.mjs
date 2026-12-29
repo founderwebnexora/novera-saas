@@ -15,6 +15,7 @@ try {
     'migrations/20261228180000_reserve_assistant_turn.sql',
     'migrations/20261229103000_business_actions.sql',
     'migrations/20261230103000_faster_reply_queue.sql',
+    'migrations/20261230113000_hq_founders.sql',
   ])
     await db.exec(readFileSync('supabase/' + file, 'utf8'));
   const one = async (q) => (await db.query(q)).rows[0];
@@ -278,6 +279,17 @@ try {
     );
   assert.ok((await book()).id);
   await assert.rejects(book(), /Overlapping booking/);
+  for (let n = 1; n <= 6; n++) {
+    const email = 'staff' + n + '@example.test';
+    const u = await one("insert into auth.users(id,email) values(gen_random_uuid(),'" + email + "') returning id");
+    const insert = (slot) => one("insert into platform_staff(user_id,email,roles,founder_slot) values('" + u.id + "','" + email + "',array['founder']," + slot + ")");
+    if (n <= 5) await insert(n);
+    else {
+      await assert.rejects(insert(6), /check constraint/);
+      await assert.rejects(insert(1), /unique constraint/);
+      await assert.rejects(insert('null'), /check constraint/);
+    }
+  }
   await db.exec("set request.uid='" + a.u + "';set role authenticated");
   assert.equal((await one('select count(*) from contacts')).count, 1);
   for (const table of [

@@ -98,6 +98,7 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
           .from('platform_staff')
           .update({ roles: b.roles, active: b.active === true, expires_at: b.expires || null })
           .eq('user_id', uid)
+          .is('founder_slot', null)
           .select('user_id')
           .single(),
       );

@@ -198,7 +198,7 @@ export function HQ({ section, email }: { section: string; email: string }) {
             )
             .map((x: any) => (
               <option key={x.user_id} value={x.user_id}>
-                {x.email}
+                {x.full_name || x.email}
               </option>
             ))}
         </select>
@@ -259,7 +259,7 @@ export function HQ({ section, email }: { section: string; email: string }) {
       <aside>
         <Logo />
         <ThemeSwitch />
-        <small>HQ / {d.employee.roles.join(' + ')}</small>
+        <small>HQ / {d.employee.job_title || d.employee.roles.join(' + ')}</small>
         <select
           className="hqPicker"
           aria-label="HQ section"
@@ -285,7 +285,7 @@ export function HQ({ section, email }: { section: string; email: string }) {
       <section>
         <div className="flexline">
           <h1>{title(page)}</h1>
-          <small>{email}</small>
+          <small title={email}>{d.employee.full_name || email}</small>
         </div>
         <fieldset className="stack" disabled={busy}>
           {page === 'overview' && (
@@ -631,7 +631,11 @@ export function HQ({ section, email }: { section: string; email: string }) {
                   }}
                 >
                   {s.email ? (
-                    <b>{s.email}</b>
+                    <div>
+                      <b>{s.full_name || s.email}</b>
+                      {s.job_title && <p>{s.job_title}</p>}
+                      {s.full_name && <small>{s.email}</small>}
+                    </div>
                   ) : (
                     <label>
                       Invite an employee
