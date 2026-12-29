@@ -29,6 +29,7 @@ const published = {
 const session = crypto.randomUUID();
 let inboundLease = null,
   sends = 0;
+let typing = [];
 let demo = false,
   expired = false;
 let clarification = false,
@@ -49,6 +50,7 @@ globalThis.fetch = async (source, init) => {
   events.push(path);
   const b = init.body ? JSON.parse(init.body) : {};
   if (u.hostname === 'api.openai.com') {
+    assert.match(b.instructions, /Speak for the business/);
     assert.match(b.instructions, /Platform safeguards take priority/);
     if (ask === 'Which AI agent do you offer?') {
       assert.equal(JSON.parse(b.input).catalogue[0].name, 'Black shirt');
@@ -78,6 +80,11 @@ globalThis.fetch = async (source, init) => {
     });
   }
   if (u.hostname === 'graph.facebook.com') {
+    if (b.typing_indicator) {
+      events.pop();
+      typing.push([u.pathname.endsWith('/1234/messages'), new Headers(init.headers).get('authorization'), b]);
+      throw Error('Simulated typing outage');
+    }
     sends++;
     assert.equal(b.to, '919999999999');
     assert.equal(new Headers(init.headers).get('authorization'), 'Bearer only-this-tenant-credential');
@@ -208,7 +215,7 @@ globalThis.fetch = async (source, init) => {
         { id: 'private', body: 'another-session', sender_type: 'customer', is_test: true },
       ]);
     return ok([
-      { id: mid, body: ask, sender_type: 'customer', is_test: false },
+      { id: mid, wamid: 'wamid.fixture', body: ask, sender_type: 'customer', is_test: false },
       ...(previousTurn
         ? [
             {
@@ -250,6 +257,7 @@ globalThis.fetch = async (source, init) => {
 };
 async function run() {
   events = [];
+  typing = [];
   reservedTurn = teamPending = undefined;
   const res = await POST(
     new Request('https://fixture.invalid/api/worker', { headers: { authorization: 'Bearer ' + secret } }),
@@ -267,6 +275,18 @@ assert.equal((await missingKey.json()).status, 'retrying');
 assert.ok(!events.includes('reserve_reply'));
 process.env.OPENAI_API_KEY = 'test';
 assert.ok(await run());
+assert.deepEqual(typing, [
+  [
+    true,
+    'Bearer only-this-tenant-credential',
+    {
+      messaging_product: 'whatsapp',
+      status: 'read',
+      message_id: 'wamid.fixture',
+      typing_indicator: { type: 'text' },
+    },
+  ],
+]);
 ask = 'Which AI agent do you offer?';
 assert.ok(await run());
 assert.ok(events.includes('responses'));
@@ -294,6 +314,7 @@ assert.equal(teamPending, false);
 previousTurn = false;
 mode = 'paused';
 await run();
+assert.equal(typing.length, 0);
 assert.ok(!events.includes('responses') && !events.includes('reserve_reply'));
 mode = 'drafts';
 await run();
@@ -305,6 +326,7 @@ assert.ok(await run());
 mode = 'normal';
 human = true;
 await run();
+assert.equal(typing.length, 0);
 assert.ok(!events.includes('responses'));
 human = false;
 block = true;

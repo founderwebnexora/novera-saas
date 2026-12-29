@@ -8,7 +8,8 @@ import { decryptTenantToken } from '../../../../server/crypto.ts';
 async function processReply(db: DB, j: any) {
   const t = j.tenant_id,
     c = j.conversation_id;
-  const [thread, a, history, integration] = await Promise.all([
+  const mode = () => read(db.rpc('reply_mode', { workspace: t, thread: c, queued: j.created_at }));
+  const [thread, a, history, integration, available] = await Promise.all([
     read(
       db
         .from('conversations')
@@ -21,7 +22,7 @@ async function processReply(db: DB, j: any) {
     read(
       db
         .from('messages')
-        .select('id,body,sender_type,is_test,metadata,delivery_status')
+        .select('id,wamid,body,sender_type,is_test,metadata,delivery_status')
         .eq('tenant_id', t)
         .eq('conversation_id', c)
         .order('created_at', { ascending: false })
@@ -39,6 +40,7 @@ async function processReply(db: DB, j: any) {
         .eq('health_status', 'healthy')
         .maybeSingle(),
     ),
+    mode(),
   ]);
   if (
     !integration ||
@@ -54,9 +56,20 @@ async function processReply(db: DB, j: any) {
   const demo = process.env.ENABLE_WHATSAPP_DEMO === 'true' && t === process.env.NOVERA_DEMO_TENANT;
   if (!demo && j.payload?.demo) return;
   const test = a?.deployment === 'test';
-  const mode = () => read(db.rpc('reply_mode', { workspace: t, thread: c, queued: j.created_at }));
-  const available = await mode();
   if (!available || available === 'paused') return;
+  const token = decryptTenantToken({
+    ciphertext: integration.encrypted_access_token,
+    iv: integration.token_iv,
+    authTag: integration.token_auth_tag,
+    keyVersion: integration.token_key_version,
+  });
+  const endpoint =
+    'https://graph.facebook.com/' +
+    (process.env.META_GRAPH_API_VERSION || 'v25.0') +
+    '/' +
+    integration.phone_number_id +
+    '/messages';
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
   let businessTurn: { request_data: unknown; memory: string; lead: boolean } | undefined;
   let reply = '';
   let turn: 'handoff' | 'clarification' | undefined;
@@ -168,6 +181,33 @@ async function processReply(db: DB, j: any) {
     );
     const previous = context.find((m) => m.sender_type !== 'customer');
     const asked = !test && previous?.sender_type === 'ai' && previous.metadata?.turn === 'clarification';
+    // Meta also marks the inbound message read. Never signal for manual, test or inactive chats.
+    const inbound = history[0];
+    if (
+      !test &&
+      !full &&
+      available !== 'closed' &&
+      j.attempts === 1 &&
+      inbound.sender_type === 'customer' &&
+      inbound.wamid &&
+      process.env.OPENAI_API_KEY
+    ) {
+      // Best effort, concurrent with generation. A failed receipt must never retry a customer reply.
+      void fetch(endpoint, {
+        method: 'POST',
+        headers,
+        redirect: 'error',
+        signal: AbortSignal.timeout(1800),
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          status: 'read',
+          message_id: inbound.wamid,
+          typing_indicator: { type: 'text' },
+        }),
+      })
+        .then((res) => res.body?.cancel())
+        .catch(() => {});
+    }
     const result: Awaited<ReturnType<typeof answer>> =
       available === 'closed' || full
         ? {
@@ -187,7 +227,6 @@ async function processReply(db: DB, j: any) {
             asked,
             test ? '' : (thread.contacts as any)?.ai_summary || '',
           );
-    if ((await mode()) !== available) return;
     items = result.products;
     if (!test && result.handoff) turn = 'handoff';
     else if (!test && result.clarification) turn = 'clarification';
@@ -239,12 +278,6 @@ async function processReply(db: DB, j: any) {
       }
     }
   }
-  const token = decryptTenantToken({
-    ciphertext: integration.encrypted_access_token,
-    iv: integration.token_iv,
-    authTag: integration.token_auth_tag,
-    keyVersion: integration.token_key_version,
-  });
   // Reserve once before a network call. An ambiguous send is reconciled manually, never replayed.
   const reservation = { job: j.id, token: j.lease, version: a?.revision || 0, answer: reply };
   const mid = await read(
@@ -255,33 +288,26 @@ async function processReply(db: DB, j: any) {
         : db.rpc('reserve_reply', reservation),
   );
   if (!mid) return;
-  const response = await fetch(
-    'https://graph.facebook.com/' +
-      (process.env.META_GRAPH_API_VERSION || 'v25.0') +
-      '/' +
-      integration.phone_number_id +
-      '/messages',
-    {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        messaging_product: 'whatsapp',
-        to: sender,
-        ...(full
-          ? {
-              type: 'interactive',
-              interactive: {
-                type: 'catalog_message',
-                body: { text: reply },
-                action: { name: 'catalog_message' },
-              },
-            }
-          : productPayload(cardsEnabled ? catalog : '', items, reply)),
-      }),
-      redirect: 'error',
-      signal: AbortSignal.timeout(12000),
-    },
-  ).catch(() => null);
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      to: sender,
+      ...(full
+        ? {
+            type: 'interactive',
+            interactive: {
+              type: 'catalog_message',
+              body: { text: reply },
+              action: { name: 'catalog_message' },
+            },
+          }
+        : productPayload(cardsEnabled ? catalog : '', items, reply)),
+    }),
+    redirect: 'error',
+    signal: AbortSignal.timeout(12000),
+  }).catch(() => null);
   const result = await response?.json().catch(() => null);
   const wamid = result?.messages?.[0]?.id;
   if (!response?.ok || !wamid) {

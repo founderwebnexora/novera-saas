@@ -14,6 +14,7 @@ try {
     'migrations/20261228143354_autopilot_default.sql',
     'migrations/20261228180000_reserve_assistant_turn.sql',
     'migrations/20261229103000_business_actions.sql',
+    'migrations/20261230103000_faster_reply_queue.sql',
   ])
     await db.exec(readFileSync('supabase/' + file, 'utf8'));
   const one = async (q) => (await db.query(q)).rows[0];
@@ -160,6 +161,13 @@ try {
   await db.exec(`update whatsapp_integrations set meta_catalog_id='42' where tenant_id='${a.t}';
     insert into meta_catalog_cache(tenant_id,meta_catalog_id,retailer_id,name,description,category,price_amount,image_url,inventory,availability) values('${a.t}','42','x','Test item','Test','Products',500,'https://example.test/x',1,'in stock');`);
   await capture();
+  assert.ok(
+    (
+      await one(
+        "select next_retry_at-created_at=interval '1 second' as fast from background_jobs where job_type='reply' order by created_at desc limit 1",
+      )
+    ).fast,
+  );
   job = await claim();
   const proposed = `select reserve_business_reply('${job.id}','${job.lease}',1,'Checking','{"kind":"quote","automatic":false,"sku":"x","currency":"INR","total":50000,"quantity":1}','',false) id`;
   await assert.rejects(one(proposed.replace('"automatic":false', '"automatic":true')), /not authorised/);
