@@ -50,3 +50,8 @@ This record covers the founder dashboard and the sales demo. The live team direc
 - Test an unassigned sales user and a project-only user. Check expired staff access and MFA rejection on a fresh login.
 - Scan a new demo on a second device, confirm its name and location, ask about a custom price and end the demo. The old link must reject new requests.
 - Run npm test and npm run build. The optional live preview test uses fictional inputs and consumes provider tokens. Keep all keys server-side.
+
+## Founder training and Meta handoff
+- Sales can record a public Facebook Page link or ID, a separate WhatsApp number, account readiness and asset IDs. Leave unknowns blank. Never enter credentials. These fields document existing assets and grant no Meta access.
+- Demo 1, Demo 2 and Demo 3 are fictional training records in live sales totals. Do not contact them or mark them won.
+- /founders-manual is public and excluded from indexing by request to crawlers. Use reviewed training screenshots only. Keep staff identities, links to active demos, customer details and secrets out of the guide.

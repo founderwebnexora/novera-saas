@@ -1,0 +1,579 @@
+.fm {
+  --ink: #101e19;
+  --mut: #52635c;
+  --rule: #dce5df;
+  --accent: #006b45;
+  --lime: #61ffac;
+  --pad: clamp(20px, 6vw, 96px);
+  font:
+    400 16px/1.65 'Inter Variable',
+    sans-serif;
+  color: var(--ink);
+  background: #fff;
+  overflow: clip;
+  letter-spacing: -0.018em;
+}
+.fm * {
+  box-sizing: border-box;
+}
+.fm :is(h1, h2, p, blockquote, ol) {
+  margin: 0;
+  padding: 0;
+}
+.fm :is(button, a) {
+  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
+  transition:
+    background 0.2s,
+    transform 0.24s,
+    color 0.2s;
+}
+.fm :is(button, summary, a):focus-visible {
+  outline: 3px solid #18b777;
+  outline-offset: 4px;
+}
+.fm small,
+.fmRows span,
+.fmStep span,
+.fmCount {
+  font:
+    600 11px/1.55 ui-monospace,
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.095em;
+  color: var(--accent);
+}
+.fmBar {
+  position: sticky;
+  top: 0;
+  background: #07130ff5;
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid #ffffff1c;
+  z-index: 12;
+  color: white;
+}
+.fmBar > div:first-child,
+.fmInner,
+.fm footer,
+.fmLab {
+  width: min(100% - var(--pad) * 2, 1140px);
+  margin-inline: auto;
+}
+.fmBar > div:first-child,
+.fmClose,
+.fm footer,
+.fm dialog a,
+.fm summary,
+.fmBar button,
+.fmGo,
+.fmStep,
+.fmCheck,
+.fmFlow,
+.fmFlow span,
+.fm footer a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fmBar > div:first-child {
+  height: 68px;
+}
+.fmBar .word {
+  display: block;
+  width: 99px;
+}
+.fmBar .word svg {
+  width: 100%;
+  height: auto;
+}
+.fmBar span {
+  font-size: 12px;
+  border-left: 1px solid #ffffff4d;
+  padding-left: 12px;
+  color: #c7d6ce;
+}
+.fmBar button,
+.fmClose button {
+  margin-left: auto;
+  min-height: 44px;
+  min-width: 44px;
+  justify-content: center;
+}
+.fmBar b {
+  display: none;
+  font-weight: 500;
+  font-size: 13px;
+}
+.fmProgress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--lime);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.fmHero,
+.fmNight {
+  background: #07130f;
+  color: white;
+  --ink: #fff;
+  --accent: var(--lime);
+  --mut: #c1d2cb;
+  --rule: #ffffff29;
+}
+.fmHero {
+  overflow: hidden;
+  background: radial-gradient(ellipse at 80% 70%, #0f4732, transparent 54%), #07130f;
+}
+.fmInner {
+  display: grid;
+  gap: 36px;
+  align-items: start;
+}
+.fmHero .fmInner {
+  padding-block: clamp(58px, 10vw, 146px);
+  align-items: center;
+  gap: 60px;
+}
+.fmHero i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  background: var(--lime);
+  border-radius: 50%;
+  box-shadow: 0 0 14px #4dffae;
+}
+.fm h1,
+.fm h2,
+.fm blockquote {
+  font-family: 'Plus Jakarta Sans Variable', sans-serif;
+  letter-spacing: -0.057em;
+  font-weight: 650;
+  line-height: 1.08;
+  text-wrap: balance;
+  color: var(--ink);
+}
+.fm h1 {
+  font-size: clamp(39px, 11.6vw, 86px);
+  margin: 24px 0;
+}
+.fm h1 em {
+  font-style: normal;
+  color: var(--lime);
+}
+.fm p {
+  color: var(--mut);
+  font-size: 15px;
+  line-height: 1.65;
+  max-width: 56ch;
+}
+.fmHero p,
+.fm header p {
+  font-size: clamp(16px, 1.45vw, 19px);
+  max-width: 44ch;
+}
+.fm a.fmGo {
+  background: var(--lime);
+  color: #07130f;
+  padding: 14px 19px;
+  border-radius: 28px;
+  width: fit-content;
+  margin-top: 28px;
+  font-size: 14px;
+  font-weight: 650;
+  gap: 22px;
+}
+.fm a.fmGo:hover {
+  transform: translateY(-3px);
+  background: white;
+}
+.fmOrbit {
+  position: relative;
+  text-align: center;
+  isolation: isolate;
+}
+.fmWave {
+  position: absolute;
+  inset: -50% -18%;
+  z-index: -1;
+  pointer-events: none;
+}
+.fmWave div {
+  position: absolute;
+  inset: 20% 0;
+  border-radius: 50%;
+  border: 1px solid #65ffa533;
+}
+.fmOrbit small {
+  display: block;
+  margin-top: 24px;
+  font-size: 10px;
+}
+.fmPhoto {
+  display: block;
+  position: relative;
+  max-width: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid #102a2014;
+  border-radius: 15px;
+  box-shadow: 0 20px 50px -24px #12342940;
+  background: #f6f9f7;
+}
+.fmPhoto img {
+  width: 100%;
+  display: block;
+  height: auto;
+}
+.fmPhoto span {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: white;
+  background: #112a21df;
+  box-shadow: 0 0 0 1px #fff6;
+}
+.fmPhoto:hover {
+  transform: translateY(-4px);
+}
+.fmOrbit .fmPhoto {
+  box-shadow:
+    0 0 0 7px #ffffff12,
+    0 35px 80px #0005;
+}
+.fm section {
+  padding-block: clamp(64px, 8vw, 122px);
+  scroll-margin-top: 65px;
+}
+.fm section:not(.fmNight, .fmMint) {
+  background: white;
+}
+.fmMint {
+  background: #edf7f1;
+}
+.fm h2 {
+  font-size: clamp(34px, 5vw, 58px);
+  margin: 15px 0 18px;
+}
+.fm header {
+  margin-bottom: 28px;
+}
+.fmRows {
+  list-style: none;
+}
+.fmRows li {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 10px;
+  padding: 20px 0;
+  border-top: 1px solid var(--rule);
+}
+.fmRows span {
+  padding-top: 5px;
+}
+.fm strong {
+  font-size: 17px;
+  letter-spacing: -0.03em;
+  font-weight: 650;
+}
+.fmRows p,
+.fmPaper p,
+.fm aside > .fmPhoto + p {
+  margin-top: 7px;
+}
+.fm #leads aside {
+  position: static;
+}
+.fm details .fmPhoto,
+.fmRows + .fmPhoto {
+  margin-top: 20px;
+}
+.fm aside {
+  min-width: 0;
+}
+.fm aside > .fmPhoto + p {
+  font-size: 13px;
+  margin-top: 18px;
+}
+.fmPaper {
+  background: #f4f8f5;
+  padding: clamp(20px, 3vw, 38px);
+  border-radius: 20px;
+}
+.fm aside .fmPaper {
+  margin: 30px 0;
+}
+.fm blockquote {
+  font-size: clamp(25px, 3vw, 37px);
+  line-height: 1.22;
+  margin: 18px 0;
+}
+.fm details,
+.fmCheck,
+.fmStep {
+  border-bottom: 1px solid var(--rule);
+}
+.fm summary {
+  justify-content: space-between;
+  cursor: pointer;
+  padding: 18px 0;
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 600;
+  list-style: none;
+}
+.fm summary::-webkit-details-marker {
+  display: none;
+}
+.fm summary svg {
+  flex: none;
+  transition: transform 0.24s;
+}
+.fm details[open] summary svg {
+  transform: rotate(180deg);
+}
+.fm details[open] summary,
+.fm summary:hover,
+.fm details a {
+  color: var(--accent);
+}
+.fm details > div {
+  padding: 0 0 20px;
+  color: var(--mut);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.fm details p {
+  margin-bottom: 12px;
+}
+.fm details a {
+  font-weight: 600;
+}
+.fmLab {
+  margin-top: 46px;
+  padding: clamp(20px, 5vw, 60px);
+  background: #fff;
+  border-radius: 22px;
+}
+.fmLab > div:first-of-type {
+  display: flex;
+  gap: 6px;
+  margin: 20px 0 30px;
+  flex-wrap: wrap;
+}
+.fmLab button {
+  font-size: 13px;
+  padding: 10px clamp(8px, 2vw, 20px);
+  border: 1px solid var(--rule);
+  border-radius: 30px;
+  font-weight: 600;
+}
+.fmLab button[aria-pressed='true'] {
+  background: #0a3325;
+  color: white;
+}
+.fmLab blockquote {
+  max-width: 34ch;
+}
+.fmLab b {
+  color: var(--accent);
+  font-size: 14px;
+}
+.fmStep {
+  padding: 14px 0;
+  font-weight: 550;
+  gap: 22px;
+}
+.fmStep:last-of-type {
+  margin-bottom: 20px;
+}
+.fmFlow {
+  color: var(--lime);
+  margin: 24px 0;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.fmFlow span {
+  font-size: 13px;
+  gap: 6px;
+}
+.fmNav {
+  background: radial-gradient(ellipse at center, #c2fadd, #eaf3ee);
+  padding: 30px;
+  border-radius: 24px;
+}
+.fm-nav {
+  width: 209px;
+}
+.fmCount {
+  margin: 32px 0 10px;
+}
+.fmCheck {
+  text-align: left;
+  width: 100%;
+  padding: 16px 0;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.fmCheck span {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 7px;
+  border: 1px solid #ffffff80;
+  flex: none;
+}
+.fmCheck[aria-pressed='true'] span {
+  background: var(--lime);
+  color: #09261b;
+}
+.fm footer {
+  justify-content: space-between;
+  margin-top: 70px;
+  padding-top: 25px;
+  border-top: 1px solid var(--rule);
+  color: var(--mut);
+  font-size: 12px;
+}
+.fm dialog {
+  position: fixed;
+  margin: auto;
+  background: white;
+  color: #0c2017;
+  border: none;
+  border-radius: 20px;
+  width: min(430px, 94vw);
+  max-height: 90dvh;
+  padding: 12px 22px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.fm dialog::backdrop {
+  background: #03110bd6;
+  backdrop-filter: blur(6px);
+}
+.fm dialog a {
+  padding: 12px 0;
+  border-bottom: 1px solid #dce5df;
+  font-weight: 550;
+}
+.fm dialog a svg {
+  margin-left: auto;
+}
+.fm dialog a:hover,
+.fm dialog a[aria-current] {
+  color: #04734a;
+}
+.fmClose {
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+.fmClose button {
+  display: grid;
+  place-items: center;
+}
+.fm dialog.fmZoom {
+  width: fit-content;
+  max-width: 96vw;
+  padding: 12px;
+}
+.fmZoom > div:last-child {
+  overflow: auto;
+  max-height: 72dvh;
+}
+.fmZoom img {
+  display: block;
+  max-width: none;
+  width: auto;
+}
+@media (min-width: 520px) {
+  .fmBar b {
+    display: block;
+  }
+  .fmBar .word {
+    width: 122px;
+  }
+  .fmBar span {
+    font-size: 14px;
+  }
+}
+@media (min-width: 900px) {
+  .fmInner {
+    grid-template-columns: 1.05fr 1fr;
+    gap: 8%;
+  }
+  .fmHero .fmInner {
+    gap: 6%;
+  }
+  .fm h1 {
+    font-size: clamp(52px, 6vw, 83px);
+  }
+  .fm section aside {
+    position: sticky;
+    top: 96px;
+  }
+  .fm section#demo aside {
+    position: static;
+  }
+  .fmLab {
+    display: grid;
+    grid-template-columns: 1fr 1.6fr;
+    column-gap: 42px;
+  }
+  .fmLab > div:first-of-type {
+    grid-column: 1;
+    align-self: start;
+  }
+  .fmLab > div:last-of-type {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .fmLab blockquote {
+    font-size: 31px;
+  }
+  .fmFlow {
+    gap: 14px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.fm) {
+    scroll-behavior: smooth;
+  }
+  .fmWave {
+    animation: fmBreathe 15s ease-in-out infinite alternate;
+  }
+  @keyframes fmBreathe {
+    to {
+      transform: rotate(10deg) scale(1.08);
+    }
+  }
+  @supports (animation-timeline: view()) {
+    .fm section header,
+    .fm section aside,
+    .fmRows li {
+      animation: fmEnter both linear;
+      animation-timeline: view();
+      animation-range: entry 0% entry 24%;
+    }
+  }
+  @keyframes fmEnter {
+    from {
+      opacity: 0.25;
+      translate: 0 16px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+}
