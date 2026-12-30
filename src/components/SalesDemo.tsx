@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { api, issue } from '../lib/api';
 import { industries, scenario } from '../lib/business';
-import { examples, lines, limits, type Expansion } from '../lib/sales-preview';
+import { examples, distinctOffers, lines, limits, type Expansion } from '../lib/sales-preview';
 
 const labels: Record<keyof Expansion, string> = {
   identity: 'Business introduction',
@@ -183,6 +183,7 @@ export function SalesDemo({
     [sources, cite] = useState<{ url: string; title: string }[]>([]),
     [approved, approve] = useState(false),
     [task, setTask] = useState('');
+  const extras = distinctOffers(items, profile?.offers);
   const ready = !!(name.trim() && place.trim() && items.trim());
   const inputs = {
     lead: lead?.id,
@@ -465,6 +466,7 @@ export function SalesDemo({
               <button
                 type="button"
                 disabled={!ready}
+                aria-busy={task === 'generatePreview'}
                 className="hqSoft generateAction"
                 onClick={() => generate('generatePreview')}
               >
@@ -508,8 +510,13 @@ export function SalesDemo({
                   <details key={k}>
                     <summary>
                       {labels[k]}
-                      {['offers', 'policies', 'faq'].includes(k) && <span>{lines(profile[k]).length}</span>}
+                      {['offers', 'policies', 'faq'].includes(k) && (
+                        <span>{k === 'offers' ? extras.length : lines(profile[k]).length}</span>
+                      )}
                     </summary>
+                    {k === 'offers' && extras.length < lines(profile.offers).length && (
+                      <small>Repeated offers are skipped. Your starting prices take priority.</small>
+                    )}
                     {k === 'faq' && (
                       <small>One question and answer per line, separated by a question mark.</small>
                     )}
@@ -527,13 +534,7 @@ export function SalesDemo({
           </fieldset>
           {err && <p role="alert">{err}</p>}
           <button disabled={busy || !name.trim() || !place.trim() || !items.trim()} className="btn">
-            {task
-              ? 'Preparing…'
-              : busy
-                ? 'Starting…'
-                : profile
-                  ? 'Launch reviewed demo'
-                  : 'Start with my items'}{' '}
+            {busy && !task ? 'Starting…' : profile ? 'Launch reviewed demo' : 'Start with my items'}{' '}
             <ArrowRight size={17} />
           </button>
         </form>
@@ -549,7 +550,7 @@ export function SalesDemo({
             <MapPin size={15} /> {place || 'Your location'}
           </p>
           <div>
-            {[...lines(items), ...lines(profile?.offers || '')]
+            {[...lines(items), ...extras]
               .filter(Boolean)
               .slice(0, 4)
               .map((x, i) => (
@@ -558,7 +559,7 @@ export function SalesDemo({
           </div>
           {profile && (
             <strong>
-              {lines(items).length + lines(profile.offers).length} offers · {lines(profile.faq).length} FAQs
+              {lines(items).length + extras.length} offers · {lines(profile.faq).length} FAQs
             </strong>
           )}
           <small>Start the chat here or share a QR code for the customer’s phone.</small>

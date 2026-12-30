@@ -578,3 +578,15 @@
     top: 90px;
   }
 }
+.ops.hq .salesEmpty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 32px 16px;
+}
+.ops.hq .generateAction[aria-busy='true']:disabled {
+  opacity: 1;
+  color: var(--ink);
+  cursor: progress;
+}

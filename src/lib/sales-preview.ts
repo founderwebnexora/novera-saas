@@ -51,6 +51,28 @@ export const lines = (v: string) =>
     .split('\n')
     .map((x) => x.trim())
     .filter(Boolean);
+// Compare names before prices so a generated description or different price can't override a seed.
+export function distinctOffers(items: string, extra = '') {
+  const seen = new Set<string>();
+  const key = (line: string) => {
+    const name = line.split(/(?:\p{Sc}|\b(?:INR|USD|AED|Rs\.?)\s*\d)/iu)[0];
+    const normalize = (v: string) =>
+      v
+        .normalize('NFKC')
+        .toLowerCase()
+        .replace(/^[\s•*-]+/, '')
+        .replace(/[\s:–—-]+$/, '')
+        .replace(/\s+/g, ' ');
+    return normalize(name) || normalize(line);
+  };
+  for (const line of lines(items)) seen.add(key(line));
+  return lines(extra).filter((line) => {
+    const id = key(line);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
 export function previewProfile(b: Brief, question = '') {
   if (!industries.some(([industry]) => industry === b.industry)) throw Error('Unsupported industry');
   const p = demoProfile(b.industry, b.language, b.name);
@@ -80,7 +102,7 @@ export function previewProfile(b: Brief, question = '') {
       ? [
           data.identity,
           'Illustrative additional offers:',
-          ...lines(data.offers).sort((a, b) => rank(b) - rank(a)),
+          ...distinctOffers(b.items, data.offers).sort((a, b) => rank(b) - rank(a)),
           data.policies,
           data.process,
         ].join('\n')

@@ -337,9 +337,46 @@ export function HQ({ section, email }: { section: string; email: string }) {
         </select>
       </label>
     );
+  const emptySales = (view: string | null) => (
+    <section className="sheet salesEmpty" role="status">
+      <strong>
+        {filter
+          ? 'No matches'
+          : view === 'follow-ups'
+            ? 'No upcoming follow-ups'
+            : view === 'conversions'
+              ? 'No conversions yet'
+              : view === 'onboarding'
+                ? 'No clients in this view'
+                : scope === 'assigned'
+                  ? 'No leads assigned to you'
+                  : 'No leads yet'}
+      </strong>
+      {filter ? (
+        <button className="link" onClick={() => search('')}>
+          Clear search
+        </button>
+      ) : (
+        <small>
+          {view === 'follow-ups'
+            ? 'Set a follow-up date on a lead to see it here.'
+            : view === 'conversions'
+              ? 'Leads appear here when marked as won.'
+              : view === 'onboarding'
+                ? 'Client projects appear here as they enter this stage.'
+                : team
+                  ? 'Open My leads to add your first prospect.'
+                  : scope === 'assigned'
+                    ? 'This list follows the current lead owner.'
+                    : 'Use Add a lead above to record your first prospect.'}
+        </small>
+      )}
+    </section>
+  );
   const query = (
     <input
       className="field"
+      aria-label="Search records"
       placeholder="Search records"
       value={filter}
       onChange={(e) => search(e.target.value)}
@@ -517,7 +554,7 @@ export function HQ({ section, email }: { section: string; email: string }) {
                 <>
                   {' '}
                   {query}
-                  {!cards.length && <p>No matching leads yet.</p>}
+                  {!cards.length && emptySales(listing)}
                   {cards.map((r) => (
                     <details className="sheet" key={r.id} open={r.id === focus || undefined}>
                       <summary>
@@ -666,7 +703,7 @@ export function HQ({ section, email }: { section: string; email: string }) {
               {query}
               {!projects.some(
                 (r) => matches(r) && (!projectStep || r.step === (projectStep === 'testing' ? 4 : 5)),
-              ) && <p>No projects in this view.</p>}
+              ) && emptySales('onboarding')}
               {projects
                 .filter(matches)
                 .filter((x) => !projectStep || x.step === (projectStep === 'testing' ? 4 : 5))

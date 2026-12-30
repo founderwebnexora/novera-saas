@@ -34,7 +34,11 @@ const raw = {
   handoff: 'Damaged item',
   recommendations: 'Ask about occasion',
   process: 'Choose then collect',
-  offers: Array.from({ length: 22 }, (_, i) => 'Plant ' + i + ' ₹' + (i + 100)),
+  offers: [
+    'TULIPS — ₹870 per bunch',
+    'Tulips - INR 745',
+    ...Array.from({ length: 22 }, (_, i) => 'Plant ' + i + ' ₹' + (i + 100)),
+  ],
   faq: Array.from({ length: 22 }, (_, i) => 'Do you have orchid' + i + '? We have a pot for ₹' + (i + 100)),
 };
 let allowed = true,
@@ -75,6 +79,7 @@ const lookup = await buildDemo(db, 'me', brief, true);
 assert.equal(lookup.sources.length, 1);
 const { profile } = await buildDemo(db, 'me', brief, false);
 assert.equal(lines(profile.offers).length, 22);
+assert.doesNotMatch(profile.offers, /tulips/i);
 assert.equal(lines(profile.faq).length, 22);
 const p = previewProfile({ ...brief, profile }, 'orchid19');
 assert.equal(p.hours, raw.hours);

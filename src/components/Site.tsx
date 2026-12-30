@@ -344,7 +344,7 @@ function Pricing() {
               'AI assistant and team inbox',
               'Catalogue, requests and analytics',
               i ? 'A specialist to guide Meta setup' : 'Guided business setup',
-              i ? 'Private WhatsApp test and team introduction' : 'Test and refine your own replies',
+              i ? 'Guided reply testing and activation' : 'Test and refine your own replies',
             ].map((x) => (
               <div key={x}>
                 <Check size={16} />
@@ -806,8 +806,8 @@ export function Site({ page }: { page: string }) {
 const tour = [
   [
     'Inbox',
-    'Review a suggested reply',
-    'Edit the wording or ask a colleague to take over before anything is sent.',
+    'Take over a conversation',
+    'Pause automatic replies for one chat and answer the customer yourself.',
   ],
   ['Customers', 'Keep the next step in view', 'Update the enquiry as you learn more about the customer.'],
   [
@@ -874,7 +874,7 @@ function Tour() {
                 ) : (
                   <>
                     <label>
-                      Suggested reply
+                      Your reply
                       <textarea value={draft} maxLength={220} onChange={(e) => edit(e.target.value)} />
                     </label>
                     <button className="btn small" disabled={!draft.trim()} onClick={() => send(true)}>
