@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { clean, endpoint, read, requireThat, quota } from '../../../lib/backend.ts';
 import { previewProfile } from '../../../lib/sales-preview.ts';
-import { answer } from '../../../lib/assistant.ts';
+import { demoChat, demoHistory } from '../../../lib/demo-chat.ts';
 export const POST = endpoint(async ({ db, b }) => {
   const token = clean(b.token, 80);
   requireThat(/^[a-f0-9]{64}$/.test(token), 'Invalid demo link.', 400);
@@ -33,25 +33,11 @@ export const POST = endpoint(async ({ db, b }) => {
   const question = clean(b.question, 500);
   requireThat(question, 'Enter a question.', 400);
   await quota(db, 'preview-chat:' + key, 15, 900);
-  const previous: string[] = Array.isArray(b.previous)
-    ? b.previous.slice(-6).map((m: any) => (m?.from === 'ai' ? 'ai: ' : 'customer: ') + clean(m?.text, 420))
-    : [];
-  const result = await answer(
+  return demoChat(
     db,
     'preview:' + row.rep,
     previewProfile(brief, question),
-    [...previous, 'customer: ' + question],
-    true,
-    '',
-    false,
-    false,
-    '',
+    demoHistory(b.previous, question),
     row.rep,
   );
-  return {
-    reply:
-      result.handoff || result.request
-        ? 'In a live chat our team would review this request. No one was contacted.'
-        : result.reply,
-  };
 }, true);

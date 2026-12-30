@@ -27,7 +27,7 @@ This record covers the founder dashboard and the sales demo. The live team direc
 2. Choose Retail, Clinic, Restaurant, Online store, Salon, Services, Education, Real estate or Other. Clinic is general. Each industry starts with editable example offers and specific conversation guidance.
 3. Enter the business name and location. Replace the sample products, services and prices where needed. Choose English, Hindi or Telugu. Hours are illustrative.
 4. Start the demo. Share the QR or copy the private link. A prospect opens a WhatsApp-style browser chat directly on their phone. Keep the signed-in HQ device with the representative.
-5. Each browser has its own conversation. The assistant receives the business brief and up to six previous turns. It uses GPT-6 Luna with platform safeguards. No WhatsApp API, customer login, real appointments, payments, or client catalogue access are needed.
+5. Each browser has its own conversation. The assistant receives the business brief and up to ten previous messages. It uses GPT-6 Luna with platform safeguards. No WhatsApp API, customer login, real appointments, payments, or client catalogue access are needed.
 6. End the demo to invalidate the link. Anyone with the link can use it while active. Links expire after 15 minutes and allow up to 15 questions across devices. Additional provider and rate limits apply. An unused expired setup is removed on the next launch. Do not enter private information.
 7. The server stores a hash of the link token, the brief, staff reference, optional lead and expiry. Chat history stays in the current browser's memory and is submitted for replies. Separate staff usage rows keep demo costs out of customer billing. Lead-linked launches create sales activity.
 
@@ -36,8 +36,13 @@ This record covers the founder dashboard and the sales demo. The live team direc
 - Sales overview gives founders a shared list with filters for leads, follow-ups, conversions and onboarding. Personal screens default to Created by me. Assigned to me follows current lead ownership and includes assigned onboarding projects. Existing staff restrictions remain in force.
 - Each lead shows creator, current assignee and closer. The person marking a win earns the closure credit. Editing a won record retains it. Existing attribution is preserved. Performance comparisons stay hidden and the underlying activity records remain available.
 - Use gpt-6-luna throughout. Before starting a demo, optionally look up a public business by name, location and industry. Review the linked sources and explicitly approve notes. No private lead contact fields or price list go to the search tool.
-- Generate an editable simulation from a few starting items. Target 22 additional offers and 22 FAQs with hours, policies, recommendations, process and handoff guidance. Check generated details before sharing. Original items and prices take priority. The quick launch still works without generation.
+- Generate an editable simulation from a few starting items. Target 22 additional offers and 22 FAQs with hours, policies, recommendations, process and callback guidance. Check generated details before sharing. Original items and prices take priority. The quick launch still works without generation.
 - Store the reviewed profile with the temporary QR session, separate from client data. No permanent sales catalogue is created. Limit each staff member to six lookups and twelve generations per hour. Track staff preview token use separately. Search fees may apply in addition.
+
+## Demo conversation policy
+
+- HQ and QR chats, the public AI demo and explicitly tagged WhatsApp simulations use a reply-only Luna path. Clarify ambiguous messages, recommend suitable options and arrange a simulated visit or callback. A request for a person prompts a preferred time. High-value enquiries stay in the conversation.
+- Keep greetings, wishes and religious or celebratory messages out of replies. No real payments, appointments, contacts or escalation. Live workspaces and owner tests retain their existing safeguards and action rules.
 
 ## Review checklist
 

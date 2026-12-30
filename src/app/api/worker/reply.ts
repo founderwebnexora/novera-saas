@@ -1,3 +1,4 @@
+import { demoChat } from '../../../lib/demo-chat.ts';
 import { read, type DB } from '../../../lib/backend.ts';
 import { autopilotEnabled } from '../../../lib/autopilot.ts';
 import { productPayload, safeText } from '../../../lib/novera-ai-instructions.ts';
@@ -129,10 +130,7 @@ async function processReply(db: DB, j: any) {
         .reverse()
         .map((m) => m.sender_type + ': ' + m.body);
       if (!ids.has(j.message_id) || !messages.length) return;
-      const demoResponse = await answer(db, t, sample, messages, true);
-      reply = demoResponse.handoff
-        ? 'A staff member would take over here. This session is a simulation.'
-        : demoResponse.reply;
+      reply = (await demoChat(db, t, sample, messages)).reply;
     }
   } else {
     if (

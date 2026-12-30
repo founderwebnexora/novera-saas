@@ -8,7 +8,7 @@
     "server": "next dev",
     "catalogue:sync": "node --env-file-if-exists=.env --experimental-strip-types server/catalogue-worker.mjs",
     "worker": "node --experimental-strip-types --env-file-if-exists=.env server/worker.mjs",
-    "test": "npm run server:check && node server/platform.test.mjs && node --experimental-strip-types server/catalogue.test.mjs && node --experimental-strip-types server/ai.test.mjs && node --experimental-transform-types server/inbox.test.mjs && node --experimental-transform-types server/access.test.mjs && node --experimental-strip-types server/qr.test.mjs && node --experimental-transform-types server/sales.test.mjs && node --experimental-transform-types server/preview.test.mjs && node --experimental-transform-types server/worker.test.mjs && node --experimental-transform-types server/business-rules.test.mjs",
+    "test": "npm run server:check && node server/platform.test.mjs && node --experimental-strip-types server/catalogue.test.mjs && node --experimental-strip-types server/ai.test.mjs && node --experimental-transform-types server/inbox.test.mjs && node --experimental-transform-types server/access.test.mjs && node --experimental-strip-types server/qr.test.mjs && node --experimental-transform-types server/sales.test.mjs && node --experimental-transform-types server/preview.test.mjs && node --experimental-transform-types server/demo-chat.test.mjs && node --experimental-transform-types server/worker.test.mjs && node --experimental-transform-types server/business-rules.test.mjs",
     "test:http": "node server/http.test.mjs",
     "build": "next build",
     "start": "next start",

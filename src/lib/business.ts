@@ -201,10 +201,12 @@ export function demoProfile(industry: string, language: string, label?: string) 
   if (['Clinic', 'Salon', 'Restaurant', 'Real estate', 'Services'].includes(kind)) v.goals.push(capabilities[3]);
   return v;
 }
-export function sample(name: string, q: string) {
+export function sample(name: string, q: string, previous = '') {
   const [, business, , , info, question, reply] = scenario(name);
-  if (/human|person|staff|speak|team/i.test(q))
-    return 'I’ll leave this for a team member. In this demo, no one will be contacted.';
+  if (/day and time/i.test(previous) && /\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(q) && /\d/.test(q))
+    return /call/i.test(previous) ? 'Your demo callback is scheduled for the time you chose.' : 'Your demo appointment is scheduled for the time you chose.';
+  if (/\b(human|person|staff|speak|team|call|callback)\b/i.test(q))
+    return 'What day and time would work for a call with our team?';
   if (name === 'Retail') {
     const chosen = demoCatalogue.find(p => q.toLowerCase().includes(p.name.split(' ')[0].toLowerCase()));
     if (chosen) return chosen.detail + ' for ₹' + chosen.price + '. Would you prefer pickup or delivery?';
@@ -216,8 +218,8 @@ export function sample(name: string, q: string) {
   if (q === question) return reply;
   if (/price|cost|fee|offer|stock|menu|how much/i.test(q)) return info;
   if (/book|schedule|appointment|reserve|visit/i.test(q))
-    return 'What day and time would work? The team will need to confirm availability.';
-  return 'At ' + business + ', I can help with hours and prices or take a request for the team. ' + info;
+    return 'What day and time would work for your appointment?';
+  return 'What would you like to explore at ' + business + ' — prices, hours or a visit?';
 }
 export function validProfile(v: Profile) {
   return !!(

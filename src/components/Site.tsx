@@ -372,7 +372,7 @@ export function Chat({
   name,
 }: {
   industry: string;
-  onAsk?: (q: string, previous: string[]) => Promise<string>;
+  onAsk?: (q: string, previous: string[], turns: {from:string;text:string}[]) => Promise<string>;
   demo?: boolean;
   name?: string;
 }) {
@@ -396,8 +396,9 @@ export function Chat({
     set((l) => [...l, q]);
     try {
       const answer = onAsk
-        ? await onAsk(q, log.filter((_, i) => i % 2 === 0).slice(-3))
-        : sample(industry, q);
+        ? await onAsk(q, log.filter((_, i) => i % 2 === 0).slice(-3),
+            log.slice(-10).map((text, i) => ({ from: i % 2 ? 'ai' : 'customer', text })))
+        : sample(industry, q, log.at(-1));
       set((l) => [...l, answer]);
     } catch (e) {
       set((l) => [...l, issue(e)]);
@@ -431,7 +432,7 @@ export function Chat({
             {browse ? 'Close catalogue' : 'View catalogue'}
           </button>
         )}
-        {['Hours', 'Prices', 'Speak to staff'].map((s) => (
+        {['Hours', 'Prices', demo ? 'Schedule a call' : 'Speak to staff'].map((s) => (
           <button type="button" key={s} disabled={busy} onClick={() => ask(s)}>
             {s}
           </button>
@@ -527,7 +528,7 @@ export function Demo({
           Talk to <em>Novera.</em>
         </h2>
         <p>
-          Choose a sample business. Try a price check, a booking request or a staff handoff. Orders and
+          Choose a sample business. Try a price check, a booking request or a callback. Orders and
           appointments are simulated.
         </p>
         <fieldset className="fields" disabled={busy}>
@@ -623,7 +624,7 @@ export function Demo({
         industry={industry}
         onAsk={
           live
-            ? async (question, previous) =>
+            ? async (question, _questions, previous) =>
                 (
                   await api(
                     'demo',

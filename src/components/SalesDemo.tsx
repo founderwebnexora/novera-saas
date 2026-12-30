@@ -26,7 +26,7 @@ const labels: Record<keyof Expansion, string> = {
   policies: 'Business policies',
   process: 'How requests work',
   recommendations: 'Recommendations',
-  handoff: 'When to involve staff',
+  handoff: 'Callback guidance',
   faq: 'Customer questions',
 };
 type Session = { name: string; location: string; expires: string; token: string };
@@ -56,7 +56,7 @@ function Chat({ session }: { session: Session }) {
     try {
       const result = await api(
         'preview',
-        { token: session.token, question: text, previous: messages.slice(-6) },
+        { token: session.token, question: text, previous: messages.slice(-10) },
         true,
       );
       set([...next, { from: 'ai', text: result.reply }]);

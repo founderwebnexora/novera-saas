@@ -1,5 +1,5 @@
 import { clean, endpoint, read, uuid, staff, requireThat, quota } from '../../../lib/backend';
-import { answer } from '../../../lib/assistant';
+import { demoChat, demoHistory } from '../../../lib/demo-chat';
 import { scenario, demoProfile } from '../../../lib/business';
 function options() {
   const ai = Boolean(process.env.ENABLE_BROWSER_DEMO === 'true' && process.env.NOVERA_DEMO_TENANT && process.env.OPENAI_API_KEY);
@@ -30,9 +30,7 @@ export const POST = endpoint(async ({ request, db, b, user }) => {
     requireThat(question, 'Enter a question.', 400);
     await quota(db, 'browser-demo:' + tenant, 30);
     const profile = demoProfile(industry, language, b.lead ? clean(b.name, 80) : name);
-    const previous = Array.isArray(b.previous) ? b.previous.slice(-3).map((x: unknown) => 'customer: ' + clean(x, 300)) : [];
-    const response = await answer(db, tenant, profile, [...previous, 'customer: ' + question], true);
-    return { reply: response.handoff ? 'A team member would take over here. No one was contacted.' : response.reply };
+    return demoChat(db, tenant, profile, demoHistory(b.previous, question));
   }
   requireThat(config.whatsapp && number && /^\d{7,15}$/.test(number), 'WhatsApp demo is offline.', 503);
   const wa = await read(db.from('whatsapp_integrations').select('display_phone_number').eq('tenant_id', tenant)
