@@ -230,6 +230,40 @@ export default function Guide() {
               "Novera doesn't deal in Haram Businesses",
               'Before creating a lead or offering a demo, ask what the business sells and which services it provides. Under Novera’s policy, decline the entire business if any part of its offering falls into the categories listed here.',
             )}
+          </div>
+          <div>
+            <Rows
+              items={[
+                [
+                  'Salons',
+                  'We decline salons, including those offering beard cuts or hairstyles Novera considers haram.',
+                ],
+                [
+                  'Skin care and dental clinics',
+                  'We decline both categories. This includes clinics offering braces or other cosmetic dental treatments for beautification.',
+                ],
+                [
+                  'Restaurants and hotels serving alcohol',
+                  'Decline any venue that serves alcoholic beverages, even if the request covers only food orders or room bookings.',
+                ],
+                [
+                  'Gift shops, décor stores and other retailers',
+                  'Decline sellers that carry religious items from other faiths, including idols, religious books, posters or framed images. This applies even if those items are a small part of the range.',
+                ],
+                [
+                  'Insurance',
+                  'Decline insurers, agents, brokers and other businesses that sell or arrange insurance.',
+                ],
+                [
+                  'Real estate agencies',
+                  'Decline agencies that deal in flats with a temple inside the home.',
+                ],
+                [
+                  'Other prohibited goods and services',
+                  'The same rule covers any other business known to offer haram goods or services, including gambling, betting, alcohol sales, pork products and interest-based lending.',
+                ],
+              ]}
+            />
             <div className="fmPaper" style={{ marginTop: 28 }}>
               <small>What Novera does</small>
               <p>
@@ -242,35 +276,6 @@ export default function Guide() {
               </p>
             </div>
           </div>
-          <Rows
-            items={[
-              [
-                'Salons',
-                'We decline salons, including those offering beard cuts or hairstyles Novera considers haram.',
-              ],
-              [
-                'Skin care and dental clinics',
-                'We decline both categories. This includes clinics offering braces or other cosmetic dental treatments for beautification.',
-              ],
-              [
-                'Restaurants and hotels serving alcohol',
-                'Decline any venue that serves alcoholic beverages, even if the request covers only food orders or room bookings.',
-              ],
-              [
-                'Gift shops, décor stores and other retailers',
-                'Decline sellers that carry religious items from other faiths, including idols, religious books, posters or framed images. This applies even if those items are a small part of the range.',
-              ],
-              [
-                'Insurance',
-                'Decline insurers, agents, brokers and other businesses that sell or arrange insurance.',
-              ],
-              ['Real estate agencies', 'Decline agencies that deal in flats with a temple inside the home.'],
-              [
-                'Other prohibited goods and services',
-                'The same rule covers any other business known to offer haram goods or services, including gambling, betting, alcohol sales, pork products and interest-based lending.',
-              ],
-            ]}
-          />
         </div>
       </section>
       <section id="leads">
