@@ -25,7 +25,24 @@ globalThis.fetch = async (url, init) => {
     table = u.pathname.split('/').at(-1);
   if (u.hostname === 'api.openai.com') {
     assert.equal(b.model, 'gpt-6-luna');
+    if (!live && b.text?.format?.name === 'sales_profile') {
+      const raw = {
+        identity: 'A store',
+        hours: '9 to 5',
+        offers: Array.from({ length: 22 }, (_, i) => 'Gift ' + i + ' ₹150'),
+        faq: Array.from({ length: 22 }, (_, i) => 'Is gift ' + i + ' available? Yes.'),
+        policies: ['Pickup only'],
+        process: 'Select a gift',
+        recommendations: 'Ask budget',
+        handoff: 'Returns',
+      };
+      return Response.json({
+        status: 'completed',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(raw) }] }],
+      });
+    }
     const payload = JSON.parse(b.input);
+    if (row.settings.profile) assert.ok(payload.business.knowledge.includes('Staff edit ₹315'));
     assert.equal(payload.business.name, 'Maple Place');
     assert.equal(payload.business.address, 'Jubilee Hills');
     assert.ok(payload.business.knowledge.includes('425'));
@@ -99,12 +116,25 @@ const brief = {
   items: 'Standard package ₹425',
 };
 assert.equal((await call(staff, brief, 'aal1')).status, 428);
+for (const action of ['generatePreview', 'researchPreview'])
+  assert.equal((await call(staff, { ...brief, action }, 'aal1')).status, 428);
 roles = ['projects'];
+for (const action of ['generatePreview', 'researchPreview'])
+  assert.equal((await call(staff, { ...brief, action })).status, 403);
 assert.equal((await call(staff, brief)).status, 403);
 roles = ['sales'];
+assert.equal((await call(staff, { ...brief, profile: {} })).status, 400);
 for (const [industry] of industries) {
   assert.ok(examples[industry]);
-  const launched = await call(staff, { ...brief, industry });
+  let profile;
+  if (!live && industry === 'Retail') {
+    const generated = await call(staff, { ...brief, action: 'generatePreview' });
+    assert.equal(generated.status, 200);
+    profile = (await generated.json()).profile;
+    profile.offers += '\nStaff edit ₹315';
+  }
+  const launched = await call(staff, { ...brief, industry, profile });
+  if (profile) assert.deepEqual(row.settings.profile, profile);
   assert.equal(launched.status, 200);
   const { token } = await launched.json();
   assert.equal(createHash('sha256').update(token).digest('hex'), row.token_hash);
@@ -132,5 +162,5 @@ for (const [industry] of industries) {
   assert.equal((await call(staff, { action: 'endPreview', token })).status, 200);
   assert.equal((await call(guest, { token, action: 'open' })).status, 410);
 }
-assert.equal(usage, 9);
+assert.equal(usage, live ? 9 : 10);
 console.log('Passed nine QR round trips, staff rules, separate usage, revocation and guest responses');

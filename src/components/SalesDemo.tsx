@@ -11,11 +11,24 @@ import {
   ArrowRight,
   Check,
   MonitorSmartphone,
+  WandSparkles,
+  Globe2,
+  LoaderCircle,
 } from 'lucide-react';
 import { api, issue } from '../lib/api';
 import { industries, scenario } from '../lib/business';
-import { examples } from '../lib/sales-preview';
+import { examples, lines, limits, type Expansion } from '../lib/sales-preview';
 
+const labels: Record<keyof Expansion, string> = {
+  identity: 'Business introduction',
+  hours: 'Opening hours',
+  offers: 'Extra products & services',
+  policies: 'Business policies',
+  process: 'How requests work',
+  recommendations: 'Recommendations',
+  handoff: 'When to involve staff',
+  faq: 'Customer questions',
+};
 type Session = { name: string; location: string; expires: string; token: string };
 type Turn = { from: 'ai' | 'customer'; text: string };
 function Chat({ session }: { session: Session }) {
@@ -77,7 +90,7 @@ function Chat({ session }: { session: Session }) {
         </button>
       </div>
       <div className="tryThread" ref={pane} role="log" aria-live="polite">
-        <small>AI demo · No real orders or bookings</small>
+        <small>AI demo · Sample details and prices · No real orders</small>
         {!messages.length && (
           <div className="tryEmpty">
             <MessageCircle size={25} />
@@ -164,6 +177,52 @@ export function SalesDemo({
     [place, locate] = useState(lead?.location || ''),
     [items, edit] = useState(examples[industry]),
     [language, speak] = useState('English');
+  const [profile, review] = useState<Expansion>(),
+    [research, showResearch] = useState(false),
+    [publicNotes, notes] = useState(''),
+    [sources, cite] = useState<{ url: string; title: string }[]>([]),
+    [approved, approve] = useState(false),
+    [task, setTask] = useState('');
+  const ready = !!(name.trim() && place.trim() && items.trim());
+  const inputs = {
+    lead: lead?.id,
+    industry,
+    name,
+    location: place,
+    items,
+    language,
+    publicNotes: research && approved ? publicNotes : '',
+  };
+  function resetDraft() {
+    review(undefined);
+    notes('');
+    cite([]);
+    approve(false);
+    warn('');
+  }
+  async function generate(action: 'researchPreview' | 'generatePreview') {
+    if (busy || !ready) return;
+    if (profile && !confirm('Replace the edited draft with a new profile?')) return;
+    wait(true);
+    setTask(action);
+    warn('');
+    try {
+      const result = await api('hq', { action, ...inputs });
+      if (action === 'researchPreview') {
+        review(undefined);
+        approve(false);
+        notes(result.notes);
+        cite(result.sources);
+        if (!result.notes)
+          warn('No reliable match found. Check the name and location or generate from your own details.');
+      } else review(result.profile);
+    } catch (e) {
+      warn(issue(e));
+    } finally {
+      wait(false);
+      setTask('');
+    }
+  }
   const [session, launch] = useState<Session>(),
     [busy, wait] = useState(false),
     [err, warn] = useState(''),
@@ -191,12 +250,8 @@ export function SalesDemo({
       } else {
         const result = await api('hq', {
           action: 'startPreview',
-          lead: lead?.id,
-          industry,
-          name,
-          location: place,
-          items,
-          language,
+          ...inputs,
+          profile,
         });
         launch({ ...result, name, location: place });
       }
@@ -254,87 +309,232 @@ export function SalesDemo({
             void change();
           }}
         >
-          <div className="flexline">
-            <h2>Business details</h2>
-            <small>15 minutes · 15 replies</small>
-          </div>
-          {leads.length > 0 && (
+          <fieldset disabled={busy} className="briefInputs">
+            <div className="flexline">
+              <h2>Business details</h2>
+              <small>15 minutes · 15 replies</small>
+            </div>
+            {profile && <small>Remove the draft below to change the business or starting items.</small>}
+            {leads.length > 0 && (
+              <label>
+                Use a saved lead · Optional
+                <select disabled={!!profile} value={lead?.id || ''} onChange={(e) => choose(e.target.value)}>
+                  <option value="">Start without a lead</option>
+                  {leads.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.company}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div className="tryFields">
+              <label>
+                Industry
+                <select
+                  disabled={!!profile}
+                  value={industry}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (
+                      items !== examples[industry] &&
+                      !confirm('Replace edited items with examples for this industry?')
+                    )
+                      return;
+                    resetDraft();
+                    select(value);
+                    edit(examples[value]);
+                  }}
+                >
+                  {industries.map(([k]) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Business name
+                <input
+                  required
+                  maxLength={80}
+                  placeholder={scenario(industry)[1]}
+                  disabled={!!profile}
+                  value={name}
+                  onChange={(e) => {
+                    resetDraft();
+                    rename(e.target.value);
+                  }}
+                />
+              </label>
+              <label>
+                Location
+                <input
+                  required
+                  maxLength={120}
+                  placeholder="Banjara Hills, Hyderabad"
+                  disabled={!!profile}
+                  value={place}
+                  onChange={(e) => {
+                    resetDraft();
+                    locate(e.target.value);
+                  }}
+                />
+              </label>
+              <label>
+                Reply language
+                <select value={language} onChange={(e) => speak(e.target.value)}>
+                  {['English', 'Hindi', 'Telugu'].map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
             <label>
-              Use a saved lead · Optional
-              <select value={lead?.id || ''} onChange={(e) => choose(e.target.value)}>
-                <option value="">Start without a lead</option>
-                {leads.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.company}
-                  </option>
-                ))}
-              </select>
+              Products or services
+              <textarea
+                rows={4}
+                required
+                maxLength={1200}
+                disabled={!!profile}
+                value={items}
+                onChange={(e) => edit(e.target.value)}
+              />
             </label>
-          )}
-          <div className="tryFields">
-            <label>
-              Industry
-              <select
-                value={industry}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  if (
-                    items !== examples[industry] &&
-                    !confirm('Replace edited items with examples for this industry?')
-                  )
-                    return;
-                  select(value);
-                  edit(examples[value]);
-                }}
+            <small>Start with a few bestsellers and prices. Your entries take priority.</small>
+            <div className="demoAssist">
+              <label className="researchChoice">
+                <input
+                  type="checkbox"
+                  checked={research}
+                  onChange={(e) => {
+                    if (profile && !confirm('Clear this draft to change the research settings?')) return;
+                    resetDraft();
+                    showResearch(e.target.checked);
+                  }}
+                />
+                <Globe2 size={16} /> Look up this business online
+              </label>
+              {research && (
+                <>
+                  <small>
+                    Only the name, industry and location go to web search. This optional step may add search
+                    fees.
+                  </small>
+                  <button
+                    type="button"
+                    className="hqSoft"
+                    disabled={!ready}
+                    onClick={() => generate('researchPreview')}
+                  >
+                    {task === 'researchPreview' ? 'Searching…' : 'Find public details'}
+                  </button>
+                  {sources.length > 0 && (
+                    <>
+                      <div className="demoSources">
+                        {sources.map((s, i) => (
+                          <a key={i} target="_blank" rel="noopener noreferrer" href={s.url}>
+                            {s.title} ↗
+                          </a>
+                        ))}
+                      </div>
+                      <label>
+                        Public details to check
+                        <textarea
+                          rows={4}
+                          disabled={!!profile}
+                          value={publicNotes}
+                          maxLength={1500}
+                          onChange={(e) => {
+                            approve(false);
+                            notes(e.target.value);
+                          }}
+                        />
+                      </label>
+                      <label className="researchChoice">
+                        <input
+                          type="checkbox"
+                          disabled={!!profile || !publicNotes.trim()}
+                          checked={approved}
+                          onChange={(e) => approve(e.target.checked)}
+                        />
+                        I checked these details. Include them in this demo.
+                      </label>
+                    </>
+                  )}
+                </>
+              )}
+              <button
+                type="button"
+                disabled={!ready}
+                className="hqSoft generateAction"
+                onClick={() => generate('generatePreview')}
               >
-                {industries.map(([k]) => (
-                  <option key={k}>{k}</option>
+                {task === 'generatePreview' ? (
+                  <>
+                    <LoaderCircle className="animate-spin" size={17} />
+                    Building your profile…
+                  </>
+                ) : (
+                  <>
+                    <WandSparkles size={17} />
+                    {profile ? 'Regenerate draft' : 'Generate business profile'}
+                  </>
+                )}
+              </button>
+              <small>
+                {research && !approved
+                  ? 'Only your entries will be used until you confirm public details. '
+                  : ''}
+                Adds sample offers, policies, hours and FAQs for review.
+              </small>
+            </div>
+            {profile && (
+              <div className="draftPanel">
+                <div className="flexline">
+                  <h3>Review AI draft</h3>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      if (confirm('Remove generated details?')) review(undefined);
+                    }}
+                  >
+                    Remove draft
+                  </button>
+                </div>
+                <small>
+                  These are illustrative details. Check them before sharing. Expand any row to edit.
+                </small>
+                {(Object.keys(labels) as (keyof Expansion)[]).map((k) => (
+                  <details key={k}>
+                    <summary>
+                      {labels[k]}
+                      {['offers', 'policies', 'faq'].includes(k) && <span>{lines(profile[k]).length}</span>}
+                    </summary>
+                    {k === 'faq' && (
+                      <small>One question and answer per line, separated by a question mark.</small>
+                    )}
+                    <textarea
+                      aria-label={labels[k]}
+                      rows={['offers', 'faq'].includes(k) ? 10 : 4}
+                      maxLength={limits[k]}
+                      value={profile[k]}
+                      onChange={(e) => review({ ...profile, [k]: e.target.value })}
+                    />
+                  </details>
                 ))}
-              </select>
-            </label>
-            <label>
-              Business name
-              <input
-                required
-                maxLength={80}
-                placeholder={scenario(industry)[1]}
-                value={name}
-                onChange={(e) => rename(e.target.value)}
-              />
-            </label>
-            <label>
-              Location
-              <input
-                required
-                maxLength={120}
-                placeholder="Banjara Hills, Hyderabad"
-                value={place}
-                onChange={(e) => locate(e.target.value)}
-              />
-            </label>
-            <label>
-              Reply language
-              <select value={language} onChange={(e) => speak(e.target.value)}>
-                {['English', 'Hindi', 'Telugu'].map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <label>
-            Products or services
-            <textarea
-              rows={4}
-              required
-              maxLength={1200}
-              value={items}
-              onChange={(e) => edit(e.target.value)}
-            />
-          </label>
-          <small>Edit the sample items and prices. Demo hours are Monday to Saturday, 10 am–6 pm.</small>
+              </div>
+            )}
+          </fieldset>
           {err && <p role="alert">{err}</p>}
           <button disabled={busy || !name.trim() || !place.trim() || !items.trim()} className="btn">
-            {busy ? 'Starting…' : 'Start live demo'} <ArrowRight size={17} />
+            {task
+              ? 'Preparing…'
+              : busy
+                ? 'Starting…'
+                : profile
+                  ? 'Launch reviewed demo'
+                  : 'Start with my items'}{' '}
+            <ArrowRight size={17} />
           </button>
         </form>
       )}
@@ -349,14 +549,18 @@ export function SalesDemo({
             <MapPin size={15} /> {place || 'Your location'}
           </p>
           <div>
-            {items
-              .split('\n')
+            {[...lines(items), ...lines(profile?.offers || '')]
               .filter(Boolean)
               .slice(0, 4)
               .map((x, i) => (
                 <p key={i}>{x}</p>
               ))}
           </div>
+          {profile && (
+            <strong>
+              {lines(items).length + lines(profile.offers).length} offers · {lines(profile.faq).length} FAQs
+            </strong>
+          )}
           <small>Start the chat here or share a QR code for the customer’s phone.</small>
         </div>
       )}

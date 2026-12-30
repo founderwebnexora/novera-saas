@@ -1,3 +1,4 @@
+import { rulesOf } from './rules.ts';
 import { demoProfile, industries } from './business.ts';
 
 export const examples: Record<string, string> = {
@@ -25,18 +26,68 @@ const rules: Record<string, string> = {
   'Real estate': 'Qualify by budget and area. Offer a viewing request without promising availability.',
   Other: 'Clarify the request, quantity and timing. Use only listed terms.',
 };
-export type Brief = { industry: string; name: string; location: string; items: string; language: string };
-export function previewProfile(b: Brief) {
+export const limits = {
+  identity: 700,
+  hours: 350,
+  offers: 5500,
+  policies: 2400,
+  process: 1200,
+  recommendations: 900,
+  handoff: 700,
+  faq: 7200,
+};
+export type Expansion = Record<keyof typeof limits, string>;
+export type Brief = {
+  industry: string;
+  name: string;
+  location: string;
+  items: string;
+  language: string;
+  publicNotes?: string;
+  profile?: Expansion;
+};
+export const lines = (v: string) =>
+  v
+    .split('\n')
+    .map((x) => x.trim())
+    .filter(Boolean);
+export function previewProfile(b: Brief, question = '') {
   if (!industries.some(([industry]) => industry === b.industry)) throw Error('Unsupported industry');
   const p = demoProfile(b.industry, b.language, b.name);
   p.address = b.location;
-  p.knowledge =
+  const data = b.profile;
+  const terms = new Set(question.toLowerCase().match(/[\p{L}\p{M}\d]{3,}/gu) || []);
+  const rank = (line: string) => [...terms].reduce((n, t) => n + Number(line.toLowerCase().includes(t)), 0);
+  if (data) {
+    p.hours = data.hours;
+    p.handoff = data.handoff;
+    p.rules = rulesOf({
+      faq: lines(data.faq).map((x) => ({
+        question: x.slice(0, x.indexOf('?') + 1),
+        answer: x.slice(x.indexOf('?') + 1).trim(),
+      })),
+      journey: data.process,
+      requirements: data.recommendations,
+    });
+  }
+  p.knowledge = [
     'Our location is ' +
-    b.location +
-    '. Our only offers and prices are below. Never assume missing details.\n' +
-    b.items +
-    '\n' +
-    rules[b.industry] +
-    ' This is a simulation. No real bookings, orders, payments or team notifications. Never collect personal information.';
+      b.location +
+      '. Use these supplied items and prices first. Never assume missing details.',
+    b.items,
+    b.publicNotes ? 'Reviewed public notes: ' + b.publicNotes : '',
+    data
+      ? [
+          data.identity,
+          'Illustrative additional offers:',
+          ...lines(data.offers).sort((a, b) => rank(b) - rank(a)),
+          data.policies,
+          data.process,
+        ].join('\n')
+      : rules[b.industry],
+    'This is a simulation. No real bookings, orders, payments or team notifications. Never collect personal information.',
+  ]
+    .filter(Boolean)
+    .join('\n');
   return p;
 }

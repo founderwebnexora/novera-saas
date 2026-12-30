@@ -1,3 +1,6 @@
+import { closer } from '../../../lib/sales-scope.ts';
+import { buildDemo, checkedExpansion } from '../../../lib/demo-builder.ts';
+export const maxDuration = 60;
 import { createHash, randomBytes } from 'node:crypto';
 import { examples } from '../../../lib/sales-preview.ts';
 import { staff, endpoint, read, phone, uuid, quota, clean, requireThat, fail } from '../../../lib/backend.ts';
@@ -22,7 +25,7 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
     if (!founder) q = q.eq('manager_id', id).gt('scope_until', now).lt('step', 6);
     return q;
   };
-  if (action === 'startPreview' || action === 'endPreview') {
+  if (['startPreview', 'endPreview', 'generatePreview', 'researchPreview'].includes(action)) {
     requireThat(sales);
     if (action === 'endPreview') {
       const key = createHash('sha256').update(clean(b.token, 80)).digest('hex');
@@ -32,6 +35,7 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
     requireThat(process.env.OPENAI_API_KEY, 'AI preview is unavailable. Check provider settings.', 503);
     const settings = {
       industry: clean(b.industry, 40),
+      publicNotes: clean(b.publicNotes, 1500),
       name: clean(b.name, 80),
       location: clean(b.location, 120),
       items: clean(b.items, 1200),
@@ -51,6 +55,9 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
       const row = await read(db.from('sales_leads').select('owner_id,stage').eq('id', lead).maybeSingle());
       requireThat(row && row.stage !== 'Do not contact' && (founder || row.owner_id === id));
     }
+    if (action === 'generatePreview' || action === 'researchPreview')
+      return buildDemo(db, id, settings, action === 'researchPreview');
+    const profile = b.profile ? checkedExpansion(b.profile) : undefined;
     await quota(db, 'preview-start:' + id, 24);
     await read(db.from('sales_previews').delete().lt('expires_at', now));
     const token = randomBytes(32).toString('hex');
@@ -58,7 +65,7 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
     const session = await read(
       db
         .from('sales_previews')
-        .insert({ token_hash, settings, rep: id, lead_id: lead })
+        .insert({ token_hash, settings: { ...settings, profile }, rep: id, lead_id: lead })
         .select('expires_at')
         .single(),
     );
@@ -82,16 +89,23 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
         result.progress = await read(progress.limit(1000));
       }
     }
+    if (sales && !founder) {
+      const refs = [
+        ...new Set(
+          (result.leads as any[]).flatMap((l) => [l.originator, l.owner_id, l.closed_by]).filter(Boolean),
+        ),
+      ];
+      result.people = refs.length
+        ? await read(db.from('platform_staff').select('user_id,full_name').in('user_id', refs))
+        : [];
+    }
     if (projects) result.projects = await read(jobs().order('created_at', { ascending: false }));
     if (management) {
       result.ratesConfigured =
         Number(process.env.OPENAI_INPUT_USD_PER_MILLION) > 0 &&
         Number(process.env.OPENAI_OUTPUT_USD_PER_MILLION) > 0;
       const auditAllowed =
-        founder &&
-        user.email_confirmed_at &&
-        employee.audit_reader === true &&
-        employee.email === user.email;
+        founder && user.email_confirmed_at && employee.audit_reader === true && employee.email === user.email;
       const entries: Record<string, string[]> = {
         businesses: ['tenants', 'id,name,industry,status,created_at'],
         subscriptions: ['subscriptions', '*'],
@@ -272,7 +286,7 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
           plan,
           stage: newStage,
           follow_up: ['Won', 'Lost', 'Do not contact'].includes(newStage) ? null : b.followUp || null,
-          closed_by: newStage === 'Won' ? row.owner_id || id : null,
+          closed_by: closer(row, newStage, id),
         })
         .eq('id', b.id)
         .eq('stage', row.stage)

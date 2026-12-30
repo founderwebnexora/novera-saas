@@ -16,7 +16,7 @@ This record covers the founder dashboard and the sales demo. The live team direc
 - Keep the client dashboard separate. The shared HQ shell stays mounted between screens, keeps the current account in memory and refreshes after changes, on return to the tab, periodically and on demand. The API checks each protected request. No client permission cache grants access.
 - Use the monochrome wordmark, white default, optional dark theme, high contrast labels and green active states. Mobile uses a compact menu. Desktop has a persistent rail and sign out at the bottom.
 - Company overview contains business and plan totals, indicative revenue, pipeline and founder shortcuts.
-- Businesses includes support. Sales groups overview, leads, launch demo, follow-ups, conversions, performance and client onboarding. Testing and approvals live inside onboarding.
+- Businesses includes support. Sales groups overview, leads, launch demo, follow-ups, conversions and client onboarding. Testing and approvals live inside onboarding.
 - Subscriptions & usage groups plan records and estimated costs. Payment collection and Google Calendar remain separate future work.
 - Integration health reports the last stored WhatsApp connection and incoming webhook status. Historical job failures are separate from connectivity. It is not a real-time test of Meta. Counts use up to 1,000 loaded records per source.
 - Employees & access includes pending requests. Staff without roster access can request roles. Security & audit is the seventh section only for the designated founder. Everyone else with founder access has six.
@@ -30,6 +30,14 @@ This record covers the founder dashboard and the sales demo. The live team direc
 5. Each browser has its own conversation. The assistant receives the business brief and up to six previous turns. It uses GPT-6 Luna with platform safeguards. No WhatsApp API, customer login, real appointments, payments, or client catalogue access are needed.
 6. End the demo to invalidate the link. Anyone with the link can use it while active. Links expire after 15 minutes and allow up to 15 questions across devices. Additional provider and rate limits apply. An unused expired setup is removed on the next launch. Do not enter private information.
 7. The server stores a hash of the link token, the brief, staff reference, optional lead and expiry. Chat history stays in the current browser's memory and is submitted for replies. Separate staff usage rows keep demo costs out of customer billing. Lead-linked launches create sales activity.
+
+## Sales ownership and demo enrichment
+
+- Sales overview gives founders a shared list with filters for leads, follow-ups, conversions and onboarding. Personal screens default to Created by me. Assigned to me follows current lead ownership and includes assigned onboarding projects. Existing staff restrictions remain in force.
+- Each lead shows creator, current assignee and closer. The person marking a win earns the closure credit. Editing a won record retains it. Existing attribution is preserved. Performance comparisons stay hidden and the underlying activity records remain available.
+- Use gpt-6-luna throughout. Before starting a demo, optionally look up a public business by name, location and industry. Review the linked sources and explicitly approve notes. No private lead contact fields or price list go to the search tool.
+- Generate an editable simulation from a few starting items. Target 22 additional offers and 22 FAQs with hours, policies, recommendations, process and handoff guidance. Check generated details before sharing. Original items and prices take priority. The quick launch still works without generation.
+- Store the reviewed profile with the temporary QR session, separate from client data. No permanent sales catalogue is created. Limit each staff member to six lookups and twelve generations per hour. Track staff preview token use separately. Search fees may apply in addition.
 
 ## Review checklist
 

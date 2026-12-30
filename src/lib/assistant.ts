@@ -1,3 +1,4 @@
+import { MODEL, usageCost } from "./luna.ts";
 import { instructions, safeText, greeting } from "./novera-ai-instructions.ts";
 import { conversationGuidance } from "./conversation-guidance.ts";
 import { read, quota, fail, type DB } from "./backend.ts";
@@ -75,7 +76,7 @@ export async function answer(
   )
     return handoff;
   const key = process.env.OPENAI_API_KEY,
-    model = "gpt-6-luna";
+    model = MODEL;
   if (!key) fail("The assistant provider is not configured.", 503);
   await quota(
     db,
@@ -269,15 +270,7 @@ export async function answer(
     fail("Assistant unavailable. Check model access and usage settings.", 502);
   const payload = await response.json();
   const usage = payload.usage || {};
-  const tokensIn = usage.input_tokens || 0,
-    tokensOut = usage.output_tokens || 0;
-  const cached = usage.input_tokens_details?.cached_tokens || 0;
-  const cost =
-    ((tokensIn - cached) *
-      Number(process.env.OPENAI_INPUT_USD_PER_MILLION || 0.1) +
-      cached * 0.01 +
-      tokensOut * Number(process.env.OPENAI_OUTPUT_USD_PER_MILLION || 0.5)) /
-    1e6;
+  const {input_tokens:tokensIn, output_tokens:tokensOut, estimated_cost_usd:cost}=usageCost(usage);
   await read(
     salesPreviewRep ? db.from("preview_usage").insert({
       rep: salesPreviewRep, input_tokens: tokensIn, output_tokens: tokensOut, estimated_cost_usd: cost

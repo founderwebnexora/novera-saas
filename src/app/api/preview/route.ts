@@ -39,7 +39,7 @@ export const POST = endpoint(async ({ db, b }) => {
   const result = await answer(
     db,
     'preview:' + row.rep,
-    previewProfile(brief),
+    previewProfile(brief, question),
     [...previous, 'customer: ' + question],
     true,
     '',

@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { RefreshCw, Play } from 'lucide-react';
 import { HQNavigation, descriptions } from './HQNavigation';
+import { salesScope, type Scope } from '../lib/sales-scope';
 import { SalesDemo } from './SalesDemo';
 import { api, issue } from '../lib/api';
 import { employeeRoles, industries, milestones, stages } from '../lib/business';
@@ -11,7 +12,7 @@ import { supabase } from '../lib/supabase';
 import { AuthenticatorQR } from './AuthenticatorQR';
 const sections: Record<string, string[]> = {
   management: ['overview', 'businesses', 'subscriptions', 'usage', 'integrations', 'support', 'security'],
-  sales: ['sales', 'sales/leads', 'sales/follow-ups', 'sales/demo', 'sales/conversions', 'sales/performance'],
+  sales: ['sales', 'sales/leads', 'sales/follow-ups', 'sales/demo', 'sales/conversions'],
   projects: ['onboarding', 'onboarding/testing', 'onboarding/approvals'],
   founder: ['employees'],
 };
@@ -228,9 +229,58 @@ export function HQ({ section, email }: { section: string; email: string }) {
     ...(!founder ? ['access'] : []),
   ].filter((path) => path !== 'security' || Array.isArray(d.audit));
   const page = nav.includes(section) ? section : section === 'access' && founder ? 'employees' : nav[0];
-  const leads: any[] = d.leads || [],
-    projects: any[] = d.projects || [],
-    active = leads.find((r) => r.id === focus && r.stage !== 'Do not contact');
+  const team = page === 'sales';
+  const scope: Scope = team
+    ? 'team'
+    : !founder || params.get('scope') === 'assigned'
+      ? 'assigned'
+      : 'created';
+  const selected = team ? params.get('view') : null;
+  const listing = team
+    ? ['follow-ups', 'conversions', 'onboarding'].includes(selected || '')
+      ? selected
+      : 'leads'
+    : page.split('/')[1];
+  const projectView = page.startsWith('onboarding') || (team && listing === 'onboarding');
+  const allLeads: any[] = d.leads || [];
+  const scoped = salesScope(allLeads, d.projects || [], d.employee.user_id, scope);
+  const leads: any[] = scoped.leads,
+    projects: any[] = scoped.projects;
+  const active = allLeads.find((r) => r.id === focus && r.stage !== 'Do not contact');
+  const staffName = (id?: string, empty = '—') => {
+    if (!id) return empty;
+    const person = (d.staff || d.people || []).find((p: any) => p.user_id === id);
+    return (
+      person?.full_name ||
+      person?.email ||
+      (id === d.employee.user_id ? d.employee.full_name || email : 'Team member')
+    );
+  };
+  const byline = (l: any) =>
+    l && (
+      <span className="leadByline">
+        <span>
+          Created by <b>{staffName(l.originator, 'Online enquiry')}</b>
+        </span>
+        <span>
+          Assigned to <b>{staffName(l.owner_id, 'Unassigned')}</b>
+        </span>
+        <span>
+          Closed by <b>{staffName(l.closed_by)}</b>
+        </span>
+      </span>
+    );
+  const scopeTabs = founder && !team && (
+    <div className="hqTabs" aria-label="Personal lead scope">
+      <button aria-pressed={scope === 'created'} onClick={() => go(page)}>
+        Created by me
+      </button>
+      <button aria-pressed={scope === 'assigned'} onClick={() => go(page + '?scope=assigned')}>
+        Assigned to me
+      </button>
+    </div>
+  );
+  const projectStep = team ? params.get('step') : page.split('/')[1];
   const records: any[] =
     page === 'security'
       ? [...d.audit, ...d.activity].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
@@ -334,9 +384,9 @@ export function HQ({ section, email }: { section: string; email: string }) {
   const cards = leads
     .filter(matches)
     .filter((r) =>
-      page === 'sales/follow-ups' ? pending(r) : page === 'sales/conversions' ? r.stage === 'Won' : true,
+      listing === 'follow-ups' ? pending(r) : listing === 'conversions' ? r.stage === 'Won' : true,
     )
-    .sort((a, b) => (page === 'sales/follow-ups' ? Date.parse(a.follow_up) - Date.parse(b.follow_up) : 0));
+    .sort((a, b) => (listing === 'follow-ups' ? Date.parse(a.follow_up) - Date.parse(b.follow_up) : 0));
   return (
     <main className="ops hq">
       <HQNavigation
@@ -425,68 +475,45 @@ export function HQ({ section, email }: { section: string; email: string }) {
           )}
           {page.startsWith('sales') && page !== 'sales/demo' && (
             <>
-              {metrics({
-                Leads: leads.length,
-                'Calls due': leads.filter((r) => pending(r) && Date.parse(r.follow_up) <= Date.now()).length,
-                Won: leads.filter((r) => r.stage === 'Won').length,
-              })}
-              {page === 'sales/performance' && (
-                <div className="sheet stack">
-                  <label>
-                    Personal referral link
-                    <input
-                      readOnly
-                      onFocus={(e) => e.target.select()}
-                      value={location.origin + '/demo?ref=' + d.employee.user_id}
-                    />
-                  </label>
-                  <p>
-                    Recorded demo links ·{' '}
-                    {d.activities?.filter(
-                      (x: any) => x.detail === 'Demo link created' && x.actor === d.employee.user_id,
-                    ).length || 0}
-                  </p>
+              {team ? (
+                <div className="salesViews" aria-label="Team sales">
+                  {(
+                    [
+                      ['leads', founder ? 'All leads' : 'Leads', leads.length],
+                      ['follow-ups', 'Follow-ups', leads.filter(pending).length],
+                      ['conversions', 'Conversions', leads.filter((x) => x.stage === 'Won').length],
+                      ...(d.projects ? [['onboarding', 'Onboarding', projects.length]] : []),
+                    ] as const
+                  ).map(([key, label, count]) => (
+                    <button
+                      key={key}
+                      aria-pressed={listing === key}
+                      onClick={() => {
+                        search('');
+                        go('sales?view=' + key);
+                      }}
+                    >
+                      {label}
+                      <strong>{count}</strong>
+                    </button>
+                  ))}
                 </div>
+              ) : (
+                scopeTabs
               )}
               <div className="flexline">
                 <button className="btn small" onClick={() => go('sales/demo')}>
-                  <Play size={15} /> Launch demo
+                  <Play size={15} />
+                  Launch demo
                 </button>
-                {page !== 'sales/leads' && (
+                {team && (
                   <button className="link" onClick={() => go('sales/leads')}>
                     My leads →
                   </button>
                 )}
               </div>
-              {page === 'sales' && (
-                <div className="sheet stack">
-                  <h3>Lead pipeline</h3>
-                  {stages.map((stage) => (
-                    <div className="flexline" key={stage}>
-                      <span>{stage}</span>
-                      <strong>{leads.filter((l) => l.stage === stage).length}</strong>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {page === 'sales/performance' && founder && (
-                <section className="sheet">
-                  <h3>Team performance</h3>
-                  {d.staff
-                    .filter((x: any) => x.active)
-                    .map((x: any) => (
-                      <div key={x.user_id} className="flexline row">
-                        <strong>{x.full_name || x.email}</strong>
-                        <span>
-                          {leads.filter((l) => l.owner_id === x.user_id).length} assigned ·{' '}
-                          {leads.filter((l) => l.closed_by === x.user_id && l.stage === 'Won').length} won
-                        </span>
-                      </div>
-                    ))}
-                </section>
-              )}
               {page === 'sales/leads' && add}
-              {!['sales', 'sales/performance'].includes(page) && (
+              {!projectView && (
                 <>
                   {' '}
                   {query}
@@ -496,6 +523,7 @@ export function HQ({ section, email }: { section: string; email: string }) {
                       <summary>
                         {r.company} · {r.stage}{' '}
                         {r.follow_up ? ' · ' + new Date(r.follow_up).toLocaleString() : ''}
+                        {byline(r)}
                       </summary>
                       <div className="stack">
                         <p>
@@ -587,7 +615,10 @@ export function HQ({ section, email }: { section: string; email: string }) {
                           ?.filter((x: any) => x.lead_id === r.id)
                           .map((x: any) => (
                             <small key={x.id}>
-                              {new Date(x.created_at).toLocaleString()} · {x.detail}
+                              {new Date(x.created_at).toLocaleString()} ·{' '}
+                              {x.detail?.startsWith('Assigned to ')
+                                ? 'Assigned to ' + staffName(x.detail.slice(12))
+                                : x.detail}
                             </small>
                           ))}
                       </div>
@@ -601,32 +632,52 @@ export function HQ({ section, email }: { section: string; email: string }) {
             <SalesDemo
               key={focus}
               lead={active}
-              leads={leads.filter((x) => x.stage !== 'Do not contact')}
+              leads={allLeads.filter(
+                (x) =>
+                  x.stage !== 'Do not contact' &&
+                  (!founder ||
+                    x.originator === d.employee.user_id ||
+                    x.owner_id === d.employee.user_id ||
+                    x.id === focus),
+              )}
               choose={(id) => go('sales/demo' + (id ? '?id=' + id : ''))}
             />
           )}
-          {page.startsWith('onboarding') && (
+          {projectView && d.projects && (
             <>
+              {scopeTabs}
               <div className="hqTabs">
-                {['onboarding', 'onboarding/testing', 'onboarding/approvals'].map((key, i) => (
-                  <button key={key} aria-pressed={page === key} onClick={() => go(key)}>
+                {['', 'testing', 'approvals'].map((key, i) => (
+                  <button
+                    key={key}
+                    aria-pressed={(projectStep || '') === key}
+                    onClick={() =>
+                      go(
+                        team
+                          ? 'sales?view=onboarding&step=' + key
+                          : 'onboarding' + (key ? '/' + key : '') + '?scope=' + scope,
+                      )
+                    }
+                  >
                     {['All clients', 'Testing', 'Approvals'][i]}
                   </button>
                 ))}
               </div>
               {query}
               {!projects.some(
-                (r) => matches(r) && (page === 'onboarding' || r.step === (page.endsWith('testing') ? 4 : 5)),
+                (r) => matches(r) && (!projectStep || r.step === (projectStep === 'testing' ? 4 : 5)),
               ) && <p>No projects in this view.</p>}
               {projects
                 .filter(matches)
-                .filter((x) => page === 'onboarding' || x.step === (page.endsWith('testing') ? 4 : 5))
+                .filter((x) => !projectStep || x.step === (projectStep === 'testing' ? 4 : 5))
                 .map((r) => (
                   <section className="sheet stack" key={r.id}>
                     <div className="flexline">
                       <h3>{r.company}</h3>
                       <span className="tag">{milestones[r.step]}</span>
                     </div>
+                    {byline(allLeads.find((l) => l.id === r.lead_id))}
+                    {r.manager_id && founder && <small>Onboarding manager · {staffName(r.manager_id)}</small>}
                     <progress max={6} value={r.step} />
                     <p>{r.owner_email}</p>
                     {r.step < 6 && (
