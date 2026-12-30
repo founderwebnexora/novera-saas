@@ -1,10 +1,6 @@
-<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1080 1080'>
-  <rect width='1080' height='1080' rx='230' fill='#091711'/>
-  <g transform='translate(13 420)' fill='none' stroke='#69ffad' stroke-width='25' stroke-linecap='round' stroke-linejoin='round'>
-    <path d="M52 195V112a67 67 0 0 1 134 0v83" />
-    <circle cx="303" cy="120" r="76" />
-    <path d="M399 44l71 152 70-152M710 120H557a76.5 76.5 0 1 1 153 0M557 120a76.5 76.5 0 0 0 139 44M755 195v-75a76 76 0 0 1 78-76" />
-    <circle cx="928" cy="120" r="73.5" />
-    <path d="M1001.5 120v75" />
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="184 184 656 656" fill="none" stroke="#24df97" stroke-width="19" stroke-linejoin="miter">
+  <path d="M512 215 599 301H723V425L809 512 723 599V723H599L512 809 425 723H301V599L215 512 301 425V301H425Z"/>
+  <path d="M360 445 293 512 360 579M664 445 731 512 664 579"/>
+  <path d="M600 549 664 484V360H578M424 664V549L360 484V360H409L600 549V428Q600 381 566 347L512 293 458 347Q443 362 434 384"/>
+  <path d="M600 475 664 540V664H579L512 731 445 664H360V540L424 475M424 475V474L615 664"/>
 </svg>
