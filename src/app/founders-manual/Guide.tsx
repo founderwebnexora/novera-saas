@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Logo } from '../../components/Site';
 const chapters = [
+  'Business eligibility',
   'Create a lead',
   'Run a demo',
   'Close & onboard',
@@ -22,7 +23,17 @@ const chapters = [
   'Keys & connections',
   'Launch checks',
 ];
-const anchors = ['leads', 'demo', 'onboarding', 'workspace', 'hq', 'roles', 'connections', 'checks'];
+const anchors = [
+  'eligibility',
+  'leads',
+  'demo',
+  'onboarding',
+  'workspace',
+  'hq',
+  'roles',
+  'connections',
+  'checks',
+];
 const images = {
   lead: ['Add a lead with company, contact and source details', 741, 435],
   meta: ['Meta setup with separate Facebook Page and WhatsApp fields and optional account IDs', 698, 718],
@@ -99,7 +110,7 @@ export default function Guide() {
       if (bar.current) bar.current.style.transform = 'scaleX(' + top / Math.max(1, max) + ')';
       setChapter(
         top >= max - 3
-          ? 7
+          ? anchors.length - 1
           : anchors.filter(
               (a) => (document.getElementById(a)?.getBoundingClientRect().top ?? 999) < innerHeight * 0.42,
             ).length - 1,
@@ -144,7 +155,7 @@ export default function Guide() {
           <Logo />
           <span>Founders’ manual</span>
           <button aria-label="Open chapters" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
-            <b>{chapter < 0 ? 'Chapters' : num(chapter) + ' / 08'}</b>
+            <b>{chapter < 0 ? 'Chapters' : num(chapter) + ' / ' + num(chapters.length)}</b>
             <Menu size={21} />
           </button>
         </div>
@@ -196,8 +207,8 @@ export default function Guide() {
               How to sell, set up and support a WhatsApp assistant. Follow one florist through Novera, then
               try it with your own prospect.
             </p>
-            <a className="fmGo" href="#leads">
-              Start with a lead <ArrowDown size={18} />
+            <a className="fmGo" href="#eligibility">
+              Check business eligibility <ArrowDown size={18} />
             </a>
           </div>
           <div className="fmOrbit">
@@ -211,11 +222,62 @@ export default function Guide() {
           </div>
         </div>
       </div>
-      <section id="leads">
+      <section id="eligibility" className="fmMint">
         <div className="fmInner">
           <div>
             {title(
               0,
+              "Novera doesn't deal in Haram Businesses",
+              'Before creating a lead or offering a demo, ask what the business sells and which services it provides. Under Novera’s policy, decline the entire business if any part of its offering falls into the categories listed here.',
+            )}
+            <div className="fmPaper" style={{ marginTop: 28 }}>
+              <small>What Novera does</small>
+              <p>
+                Novera helps eligible businesses answer enquiries, generate bills and book appointments. We
+                don’t run promotional WhatsApp campaigns.
+              </p>
+              <p>
+                The same eligibility rules apply even if a prospect only wants billing or bookings. If you’re
+                unsure, pause and ask a founder before proceeding.
+              </p>
+            </div>
+          </div>
+          <Rows
+            items={[
+              [
+                'Salons',
+                'We decline salons, including those offering beard cuts or hairstyles Novera considers haram.',
+              ],
+              [
+                'Skin care and dental clinics',
+                'We decline both categories. This includes clinics offering braces or other cosmetic dental treatments for beautification.',
+              ],
+              [
+                'Restaurants and hotels serving alcohol',
+                'Decline any venue that serves alcoholic beverages, even if the request covers only food orders or room bookings.',
+              ],
+              [
+                'Gift shops, décor stores and other retailers',
+                'Decline sellers that carry religious items from other faiths, including idols, religious books, posters or framed images. This applies even if those items are a small part of the range.',
+              ],
+              [
+                'Insurance',
+                'Decline insurers, agents, brokers and other businesses that sell or arrange insurance.',
+              ],
+              ['Real estate agencies', 'Decline agencies that deal in flats with a temple inside the home.'],
+              [
+                'Other prohibited goods and services',
+                'The same rule covers any other business known to offer haram goods or services, including gambling, betting, alcohol sales, pork products and interest-based lending.',
+              ],
+            ]}
+          />
+        </div>
+      </section>
+      <section id="leads">
+        <div className="fmInner">
+          <div>
+            {title(
+              1,
               'Start with the business.',
               'A lead is a business considering Novera. A customer who messages that business belongs in its own workspace. Keep the two separate.',
             )}
@@ -270,7 +332,7 @@ export default function Guide() {
         <div className="fmInner">
           <div>
             {title(
-              1,
+              2,
               'Give them the phone.',
               'Show a prospect how their own customers would ask a question. A QR demo runs in a browser without a WhatsApp connection.',
             )}
@@ -327,7 +389,7 @@ export default function Guide() {
         <div className="fmInner">
           <div>
             {title(
-              2,
+              3,
               'Agree on the next step.',
               'A good follow-up has an owner, a time and a reason. Use Follow-ups to work from the next due conversation.',
             )}
@@ -376,7 +438,7 @@ export default function Guide() {
         <div className="fmInner">
           <div>
             {title(
-              3,
+              4,
               'What happens after Send?',
               'Meta delivers the message to Novera. The worker checks the workspace and chat controls, gathers the relevant rules and catalogue facts, and asks Luna for a response. Meta delivers it back to WhatsApp.',
             )}
@@ -431,7 +493,7 @@ export default function Guide() {
         <div className="fmInner">
           <div>
             {title(
-              4,
+              5,
               'Read HQ in five minutes.',
               'Start with the company, then open the record that needs attention. Use the menu on mobile and the sidebar on desktop.',
             )}
@@ -467,7 +529,7 @@ export default function Guide() {
         <div className="fmInner">
           <div>
             {title(
-              5,
+              6,
               'Who can do what?',
               'Staff sign in to HQ by invitation. Each person enrols their own authenticator and uses it on every fresh login.',
             )}
@@ -504,7 +566,7 @@ export default function Guide() {
         <div className="fmInner">
           <div>
             {title(
-              6,
+              7,
               'Know which keys go where.',
               'Sales records asset IDs. Owners connect their business. The platform team configures the infrastructure.',
             )}
@@ -557,7 +619,7 @@ export default function Guide() {
         <div className="fmInner">
           <div>
             {title(
-              7,
+              8,
               'Before you go live.',
               'Walk through this checklist with the owner. These checks stay on this page and reset on reload.',
             )}
