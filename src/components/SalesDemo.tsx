@@ -167,7 +167,9 @@ export function SalesDemo({
   lead,
   leads,
   choose,
+  onLaunch,
 }: {
+  onLaunch:()=>void;
   lead?: any;
   leads: any[];
   choose: (v: string) => void;
@@ -255,6 +257,7 @@ export function SalesDemo({
           profile,
         });
         launch({ ...result, name, location: place });
+        if(lead)onLaunch();
       }
     } catch (e) {
       warn(issue(e));

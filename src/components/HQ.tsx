@@ -7,6 +7,7 @@ import { salesScope, type Scope } from '../lib/sales-scope';
 import { SalesDemo } from './SalesDemo';
 import { api, issue } from '../lib/api';
 import { employeeRoles, industries, milestones, stages } from '../lib/business';
+import { LeadMeta } from './LeadMeta';
 import { Logo } from './Site';
 import { supabase } from '../lib/supabase';
 import { AuthenticatorQR } from './AuthenticatorQR';
@@ -292,7 +293,16 @@ export function HQ({ section, email }: { section: string; email: string }) {
             )
           : d[page] || [];
   const matches = (r: any) =>
-    [r.company, r.person, r.phone, r.stage, r.owner_email, r.location]
+    [
+      r.company,
+      r.person,
+      r.phone,
+      r.stage,
+      r.owner_email,
+      r.location,
+      r.meta_assets?.page,
+      r.meta_assets?.whatsapp,
+    ]
       .join(' ')
       .toLowerCase()
       .includes(filter.toLowerCase());
@@ -414,7 +424,10 @@ export function HQ({ section, email }: { section: string; email: string }) {
             </select>
           </label>
         </div>
-        <button className="btn small">Save lead</button>
+        <LeadMeta />
+        <button disabled={busy} className="btn small">
+          Save lead
+        </button>
       </form>
     </details>
   );
@@ -566,10 +579,39 @@ export function HQ({ section, email }: { section: string; email: string }) {
                         <p>
                           {r.industry} · {r.source} · {r.location}
                         </p>
-                        <p>
-                          {r.person} · {r.email} · {r.phone}
-                        </p>
+                        <p>{[r.person, r.email, '+' + r.phone].filter(Boolean).join(' · ')}</p>
                         <p>{r.note}</p>
+                        <details className="metaPanel">
+                          <summary>
+                            Meta setup ·{' '}
+                            {Object.keys(r.meta_assets || {}).length ? 'Details saved' : 'Add details'}
+                          </summary>
+                          {['Won', 'Do not contact'].includes(r.stage) ? (
+                            <LeadMeta data={r.meta_assets} readOnly />
+                          ) : (
+                            <form
+                              key={r.meta_revision}
+                              className="stack"
+                              onSubmit={(e) =>
+                                run('leadAssets', { ...form(e), id: r.id, revision: r.meta_revision })
+                              }
+                            >
+                              <LeadMeta data={r.meta_assets} />
+                              <label>
+                                Owner email for assisted setup
+                                <input
+                                  type="email"
+                                  name="email"
+                                  defaultValue={r.email || ''}
+                                  maxLength={150}
+                                />
+                              </label>
+                              <button className="btn small" disabled={busy}>
+                                Save setup details
+                              </button>
+                            </form>
+                          )}
+                        </details>
                         {assign(r)}
                         {r.stage === 'Won' && (
                           <p>
@@ -667,6 +709,7 @@ export function HQ({ section, email }: { section: string; email: string }) {
           )}
           {page === 'sales/demo' && (
             <SalesDemo
+              onLaunch={() => void load().catch((e) => msg(issue(e)))}
               key={focus}
               lead={active}
               leads={allLeads.filter(
@@ -717,6 +760,10 @@ export function HQ({ section, email }: { section: string; email: string }) {
                     {r.manager_id && founder && <small>Onboarding manager · {staffName(r.manager_id)}</small>}
                     <progress max={6} value={r.step} />
                     <p>{r.owner_email}</p>
+                    <details className="metaPanel">
+                      <summary>Meta setup from sales</summary>
+                      <LeadMeta readOnly data={r.sales_leads?.meta_assets} />
+                    </details>
                     {r.step < 6 && (
                       <>
                         {assign(r, true)}

@@ -1,3 +1,4 @@
+import { parseAssets } from '../../../lib/lead-meta.ts';
 import { closer } from '../../../lib/sales-scope.ts';
 import { buildDemo, checkedExpansion } from '../../../lib/demo-builder.ts';
 export const maxDuration = 60;
@@ -15,6 +16,13 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
   const now = new Date().toISOString(),
     action = clean(b.action);
   const audit = async (target: string) => read(db.from('staff_events').insert({ actor: id, target, action }));
+  const assets = () => {
+    try {
+      return parseAssets(b);
+    } catch (err) {
+      return fail((err as Error).message, 400);
+    }
+  };
   const leads = () => {
     let q = db.from('sales_leads').select('*');
     if (!founder) q = q.eq('owner_id', id);
@@ -99,7 +107,11 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
         ? await read(db.from('platform_staff').select('user_id,full_name').in('user_id', refs))
         : [];
     }
-    if (projects) result.projects = await read(jobs().order('created_at', { ascending: false }));
+    if (projects) {
+      let assigned = db.from('implementations').select('*,sales_leads(meta_assets)');
+      if (!founder) assigned = assigned.eq('manager_id', id).gt('scope_until', now).lt('step', 6);
+      result.projects = await read(assigned.order('created_at', { ascending: false }));
+    }
     if (management) {
       result.ratesConfigured =
         Number(process.env.OPENAI_INPUT_USD_PER_MILLION) > 0 &&
@@ -221,6 +233,7 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
           source: ['Referral', 'Prospecting', 'Meeting', 'Inbound'].includes(b.source) ? b.source : 'Meeting',
           owner_id: id,
           originator: id,
+          meta_assets: assets(),
           note: clean(b.note, 800),
           plan: b.plan === 'assisted' ? 'assisted' : 'self',
         })
@@ -229,6 +242,23 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
     );
     await audit(row.id);
     return row;
+  }
+  if (action === 'leadAssets') {
+    requireThat(sales);
+    const email = clean(b.email, 150).toLowerCase();
+    requireThat(!email || /^\S+@\S+\.\S+$/.test(email), 'Check the owner email.', 400);
+    requireThat(Number.isSafeInteger(b.revision) && b.revision >= 0, 'Refresh this lead.', 400);
+    let q = db
+      .from('sales_leads')
+      .update({ meta_assets: assets(), meta_revision: b.revision + 1, email })
+      .eq('id', uuid(b.id))
+      .eq('meta_revision', b.revision)
+      .not('stage', 'in', '("Do not contact","Won")');
+    if (!founder) q = q.eq('owner_id', id);
+    const saved = await read(q.select('id').maybeSingle());
+    requireThat(saved, 'Lead changed or unavailable. Refresh before editing.', 409);
+    await audit(b.id);
+    return { ok: true };
   }
   if (action === 'assign') {
     requireThat(founder);

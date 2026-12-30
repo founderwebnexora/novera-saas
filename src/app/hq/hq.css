@@ -590,3 +590,38 @@
   color: var(--ink);
   cursor: progress;
 }
+.hq .leadAssets,
+.hq .metaPanel {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hq .leadAssets {
+  display: grid;
+  gap: 14px;
+  background: var(--panel);
+}
+.hq .leadAssets p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.hq .leadAssets summary,
+.hq .metaPanel summary {
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--primary);
+}
+.hq .leadAssets details[open] summary,
+.hq .metaPanel[open] > summary {
+  margin-bottom: 14px;
+}
+.hq .leadAssets .fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+}
+.hq .leadAssets :is(input, select, label) {
+  min-width: 0;
+  width: 100%;
+}
