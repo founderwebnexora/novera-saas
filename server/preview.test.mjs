@@ -106,7 +106,7 @@ const call = async (handler, body, aal = 'aal2') =>
       body: JSON.stringify(body),
     }),
   );
-assert.equal(industries.length, 9);
+assert.deepEqual(Object.keys(examples).sort(), industries.map(([name]) => name).sort());
 const brief = {
   action: 'startPreview',
   name: 'Maple Place',
@@ -165,5 +165,5 @@ for (const [industry] of industries) {
   assert.equal((await call(staff, { action: 'endPreview', token })).status, 200);
   assert.equal((await call(guest, { token, action: 'open' })).status, 410);
 }
-assert.equal(usage, live ? 9 : 10);
-console.log('Passed nine QR round trips, staff rules, separate usage, revocation and guest responses');
+assert.equal(usage, industries.length + (live ? 0 : 1));
+console.log('Passed seven QR round trips, staff rules, separate usage, revocation and guest responses');

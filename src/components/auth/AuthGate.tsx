@@ -10,12 +10,10 @@ import {
   Building2,
   Store,
   Stethoscope,
-  Scissors,
   ShoppingBag,
   Utensils,
   BriefcaseBusiness,
   GraduationCap,
-  Home,
   Shapes,
 } from "lucide-react";
 import { recovery, supabase } from "../../lib/supabase";
@@ -519,10 +517,8 @@ const icons = [
   Stethoscope,
   Utensils,
   ShoppingBag,
-  Scissors,
   BriefcaseBusiness,
   GraduationCap,
-  Home,
   Shapes,
 ];
 const steps = [

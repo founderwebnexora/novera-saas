@@ -43,15 +43,6 @@ export const industries = [
     'You can return a tagged shirt within 7 days. I can ask the team about an exchange.',
   ],
   [
-    'Salon',
-    'Bloom Studio',
-    'Solo stylist|Team|Multiple studios',
-    'List treatments, prices, durations, specialists and cancellation policies.',
-    'A haircut is ₹700 and takes 45 minutes. Colour consultations are free.',
-    'How long does a haircut take?',
-    'Around 45 minutes, and the cut is ₹700. Which day works for you?',
-  ],
-  [
     'Services',
     'Axis Interiors',
     'Solo consultant|Agency|Field service|Remote team',
@@ -68,15 +59,6 @@ export const industries = [
     'Our weekend drawing course runs for 6 weeks and costs ₹3,000.',
     'How long is the drawing course?',
     'Six weekends. Would you like the team to contact you about enrolment?',
-  ],
-  [
-    'Real estate',
-    'Courtyard Homes',
-    'Agent|Agency|Developer',
-    'Add locations, property types, indicative prices and viewing procedures.',
-    'We arrange apartment visits in Gachibowli by request.',
-    'Can I visit a property?',
-    'Yes. What time would suit you for a visit in Gachibowli?',
   ],
   [
     'Other',
@@ -198,7 +180,7 @@ export function demoProfile(industry: string, language: string, label?: string) 
   v.languages = [language];
   v.knowledge = facts + ' This is a simulation. No real orders, appointments or payments.';
   if (['Retail', 'Online store'].includes(kind)) v.goals.push(capabilities[2]);
-  if (['Clinic', 'Salon', 'Restaurant', 'Real estate', 'Services'].includes(kind)) v.goals.push(capabilities[3]);
+  if (['Clinic', 'Restaurant', 'Services'].includes(kind)) v.goals.push(capabilities[3]);
   return v;
 }
 export function sample(name: string, q: string, previous = '') {

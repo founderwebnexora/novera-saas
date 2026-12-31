@@ -63,9 +63,7 @@ export function ClientDashboard({
       Clinic: ["Patients", "Services", "Appointments"],
       Restaurant: ["Customers", "Menu", "Reservations"],
       Services: ["Leads", "Services", "Consultations"],
-      Salon: ["Customers", "Services", "Appointments"],
       Education: ["Students", "Courses", "Sessions"],
-      "Real estate": ["Leads", "Properties", "Visits"],
     };
     const labels = specialty[setup.business.industry] || [
       "Customers",

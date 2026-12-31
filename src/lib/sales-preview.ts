@@ -6,10 +6,8 @@ export const examples: Record<string, string> = {
   Clinic: 'General consultation ₹500 · 30 min\nFollow-up visit ₹300 · 15 min',
   Restaurant: 'Lunch thali ₹280\nPaneer wrap ₹180\nLime soda ₹80',
   'Online store': 'Cotton shirt ₹950\nLinen trousers ₹1,800\nCanvas tote ₹450',
-  Salon: 'Haircut ₹700 · 45 min\nColour consultation · Free',
   Services: 'Design consultation · Free for 20 min\nSite visit ₹1,500',
   Education: 'Weekend drawing course ₹3,000 · 6 weeks\nTrial class ₹250',
-  'Real estate': 'Two-bedroom apartment · Rent ₹25,000/month\nStudio · Rent ₹14,000/month',
   Other: 'Custom stationery ₹500 per 50 pieces\nGreeting cards ₹40 each',
 };
 const rules: Record<string, string> = {
@@ -20,10 +18,8 @@ const rules: Record<string, string> = {
     'For tables ask date, time and party size. Up to six guests per request. Refer allergens to the kitchen.',
   'Online store':
     'Ask about size and colour when relevant. Returns within 7 days with tags. Never invent order tracking.',
-  Salon: 'Suggest a suitable service and duration when listed. Ask for a preferred slot.',
   Services: 'Understand scope and area before suggesting a service. Do not promise a final project price.',
   Education: 'Ask about experience and preferred schedule. Explain only listed fees and durations.',
-  'Real estate': 'Qualify by budget and area. Offer a viewing request without promising availability.',
   Other: 'Clarify the request, quantity and timing. Use only listed terms.',
 };
 export const limits = {

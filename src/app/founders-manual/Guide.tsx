@@ -235,10 +235,6 @@ export default function Guide() {
             <Rows
               items={[
                 [
-                  'Salons',
-                  'We decline salons, including those offering beard cuts or hairstyles Novera considers haram.',
-                ],
-                [
                   'Skin care and dental clinics',
                   'We decline both categories. This includes clinics offering braces or other cosmetic dental treatments for beautification.',
                 ],
@@ -253,10 +249,6 @@ export default function Guide() {
                 [
                   'Insurance',
                   'Decline insurers, agents, brokers and other businesses that sell or arrange insurance.',
-                ],
-                [
-                  'Real estate agencies',
-                  'Decline agencies that deal in flats with a temple inside the home.',
                 ],
                 [
                   'Other prohibited goods and services',

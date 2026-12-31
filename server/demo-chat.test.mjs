@@ -63,7 +63,7 @@ const results = await Promise.all([
   run('Clinic', ['Book a consultation', 'Friday at 11 am']),
   run('Retail', ['that one please']),
   run('Retail', ['Happy Diwali! I need 100 bouquets for a ₹1 lakh event']),
-  run('Salon', ['What time do you close?']),
+  run('Education', ['What time do you close?']),
 ]);
 assert.equal(count, 7);
 if (live) {

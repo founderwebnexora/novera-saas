@@ -4,7 +4,7 @@ import { encryptTenantToken } from './crypto.ts';
 import { refreshCatalogues } from './catalogue-worker.mjs';
 import { industries, sample, demoProfile, demoCatalogue } from '../src/lib/business.ts';
 
-assert.equal(new Set(industries.map(row => row[0])).size, 9);
+assert.deepEqual(industries.map(row => row[0]), ['Retail', 'Clinic', 'Restaurant', 'Online store', 'Services', 'Education', 'Other']);
 for (const [industry, name, , , facts, question, reply] of industries) {
   const profile = demoProfile(industry, 'Hindi');
   assert.equal(profile.name, name);
@@ -65,4 +65,4 @@ assert.equal((await refreshCatalogues(db)).failed,1);
 row.tenant_id = randomUUID();
 assert.equal((await refreshCatalogues(db)).failed,1);
 assert.equal(calls,6);
-console.log('Passed nine demo scenarios, catalogue isolation, INR prices, paging and repeat sync checks');
+console.log('Passed seven demo scenarios, catalogue isolation, INR prices, paging and repeat sync checks');

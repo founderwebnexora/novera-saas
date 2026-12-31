@@ -20,9 +20,7 @@ import {
   Clock3,
   Stethoscope,
   Utensils,
-  Scissors,
   GraduationCap,
-  House,
   Shapes,
   Store,
   BriefcaseBusiness,
@@ -278,10 +276,8 @@ function Solutions() {
             Stethoscope,
             Utensils,
             ShoppingBag,
-            Scissors,
             BriefcaseBusiness,
             GraduationCap,
-            House,
             Shapes,
           ].map((Icon, i) => (
             <button key={i} aria-pressed={n === i} onClick={() => pick(i)}>
