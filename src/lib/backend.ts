@@ -79,7 +79,12 @@ export async function staff(db: DB, user: User, request: Request) {
   // Only inspect authentication level after Supabase has validated this exact token.
   const token = request.headers.get('authorization')!.slice(7);
   const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
-  requireThat(claims.aal === 'aal2', 'Verify your authenticator to open HQ.', 428);
+  const allowSingleFactor = (process.env.HQ_REQUIRE_MFA ?? 'false') === 'false';
+  requireThat(
+    claims.aal === 'aal2' || (allowSingleFactor && claims.aal === 'aal1'),
+    'Verify your authenticator to open HQ.',
+    428,
+  );
   const roles: string[] = employee.roles;
   return { employee, can: (role: string) => roles.includes('founder') || roles.includes(role) };
 }

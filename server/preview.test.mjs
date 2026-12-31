@@ -115,10 +115,13 @@ const brief = {
   industry: 'Retail',
   items: 'Standard package ₹425',
 };
+process.env.HQ_REQUIRE_MFA = 'true';
 assert.equal((await call(staff, brief, 'aal1')).status, 428);
 for (const action of ['generatePreview', 'researchPreview'])
   assert.equal((await call(staff, { ...brief, action }, 'aal1')).status, 428);
+delete process.env.HQ_REQUIRE_MFA;
 roles = ['projects'];
+assert.equal((await call(staff, brief, 'aal1')).status, 403);
 for (const action of ['generatePreview', 'researchPreview'])
   assert.equal((await call(staff, { ...brief, action })).status, 403);
 assert.equal((await call(staff, brief)).status, 403);

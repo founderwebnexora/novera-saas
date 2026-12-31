@@ -536,7 +536,7 @@ export default function Guide() {
             {title(
               6,
               'Who can do what?',
-              'Staff sign in to HQ by invitation. Each person enrols their own authenticator and uses it on every fresh login.',
+              'Staff sign in to HQ by invitation. Use your own staff email and password. Keep any existing authenticator entry for account recovery.',
             )}
             <p>
               In Employees & access, review requests and grant only the roles needed. Job titles describe
