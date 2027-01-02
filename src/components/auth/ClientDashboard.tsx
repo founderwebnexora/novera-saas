@@ -92,7 +92,7 @@ export function ClientDashboard({
   const [reading, read] = useState(false);
   const [assistant, setAssistant] = useState(setup.assistant);
   const currentSetup = { ...setup, assistant };
-  useEffect(() => expand(localStorage.getItem("novera.nav") === "wide"), []);
+  useEffect(() => expand(localStorage.getItem("novera.nav") !== "compact"), []);
   const connected =
     setup.wa?.webhook_subscribed && setup.wa?.health_status === "healthy";
   const status = automation(currentSetup);
@@ -129,7 +129,7 @@ export function ClientDashboard({
     <div
       className={
         "client desk " +
-        (wide ? "expanded " : "") +
+        (wide ||page==="leads"? "expanded " : "") +
         (reading ? "inChat " : "") +
         (page === "inbox" ? "mail" : "")
       }

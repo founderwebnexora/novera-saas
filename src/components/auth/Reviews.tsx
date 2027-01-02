@@ -1,8 +1,18 @@
 'use client';
 import { useEffect, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
   ArrowUpRight,
+  ArrowLeft,
+  Headphones,
+  History as Past,
+  UserPlus,
+  Hourglass,
+  CalendarClock,
+  Inbox as Tray,
+  ListFilter,
+  UserCheck,
   BellRing,
   ChevronRight,
   Clock3,
@@ -15,6 +25,7 @@ import {
 import { api, issue } from '../../lib/api';
 import { Slide } from './Inbox';
 import './reviews.css';
+import './workspace.css';
 
 type Member = { code?: string; id: string; name: string; role: string; duty: string; load: number };
 export type Review = {
@@ -60,6 +71,8 @@ type Customer = {
   last_message_preview: string;
   lead_stage: string;
   mode: string;
+  takeover_by?: string;
+  needs_response: boolean;
   representative: string;
   assigned_member_id: string;
   ai_summary: string;
@@ -85,6 +98,9 @@ type Page = {
   total: number;
   count: number;
   waiting: number;
+  reviewing: number;
+  attention: number;
+  scheduled: number;
   queue: Review[];
   mine: number;
   policy: any;
@@ -129,20 +145,33 @@ const kinds = [
 ];
 const filters = {
   all: 'All customers',
-  mine: 'My customers',
-  new: 'New leads',
   queue: 'Needs attention',
-  assigned: 'My requests',
+  reviewing: 'Under review',
   waiting: 'Waiting',
   follow_up: 'Follow-ups',
-  resolved: 'Resolved',
+  new: 'New leads',
+  mine: 'My customers',
+  assigned: 'My requests',
   inactive: 'Inactive',
+  resolved: 'Resolved',
 };
-function usePage(tenantId: string, section: string, offset = 0, search = '', thread = '') {
+const menuIcons = [
+  UsersRound,
+  BellRing,
+  Headphones,
+  Hourglass,
+  CalendarClock,
+  UserPlus,
+  UserRound,
+  Tray,
+  UserCheck,
+  Past,
+];
+function usePage(tenantId: string, section: string, offset = 0, search = '', thread = '', scope = '') {
   const [snapshot, set] = useState<{ key: string; page: Page; at: string }>(),
     [error, warn] = useState(''),
     [seq, reload] = useState(0);
-  const key = JSON.stringify([tenantId, section, offset, search, thread]);
+  const key = JSON.stringify([tenantId, section, offset, search, thread, scope]);
   useEffect(() => {
     let active = true,
       timer: number;
@@ -155,6 +184,7 @@ function usePage(tenantId: string, section: string, offset = 0, search = '', thr
           offset,
           search,
           thread,
+          scope,
         });
         if (active) {
           set({ key, page, at: new Date().toLocaleTimeString() });
@@ -181,7 +211,7 @@ function usePage(tenantId: string, section: string, offset = 0, search = '', thr
 export function useReviews(tenantId: string) {
   const { page, error } = usePage(tenantId, 'badge');
   const alert = page?.alert;
-  const count = page?.count || 0;
+  const count = page?.attention ?? page?.count ?? 0;
   const text = alert
     ? (alert.level >= 2 ? 'Escalation' : alert.level === 1 ? 'Reminder' : 'Review') +
       ' · ' +
@@ -399,7 +429,7 @@ export function ReviewForm({
           : action === 'reassign'
             ? 'Changes this request only. The new handler can access this conversation.'
             : action === 'resolve'
-              ? 'Records a resolution. Automation stays paused until an owner resumes it.'
+              ? 'Closes this request. Temporary review can end after inactivity. Takeover stays active.'
               : action === 'create' && kind !== 'follow_up'
                 ? 'Creating a review pauses automated replies.'
                 : 'Internal only. No WhatsApp message will be sent.'}
@@ -772,21 +802,43 @@ export function Customers({ setup }: { setup: Setup }) {
       const s = sessionStorage.getItem(memoryKey);
       return s && Object.hasOwn(filters, s) ? s : 'all';
     }),
-    [search, find] = useState(''),
+    [search, find] = useState(() => sessionStorage.getItem(memoryKey + '-search') || ''),
     [offset, move] = useState(0),
     [panel, show] = useState(''),
     [error, warn] = useState(''),
     [busy, wait] = useState(false);
-  const directory = ['all', 'new', 'mine', 'inactive'].includes(section);
+  const [rail, setRail] = useState<HTMLElement | null>(null),
+    [sub, submenu] = useState(true);
+  useEffect(() => {
+    setRail(document.querySelector<HTMLElement>('.desk .sideRail'));
+  }, []);
+  useEffect(() => {
+    sessionStorage.setItem(memoryKey + '-search', search);
+  }, [search, memoryKey]);
+  const directory = ['all', 'reviewing', 'new', 'mine', 'inactive'].includes(section);
   const views = Object.entries(filters).filter(([k]) => setup.hasTeam || !['mine', 'assigned'].includes(k));
-  const primary = ['all', 'mine', 'new', 'waiting', 'follow_up'];
-  const result = usePage(w, section, offset, directory ? search : ''),
+  const title = (k: string) =>
+    !setup.supervisor && k === 'new'
+      ? 'My leads'
+      : !setup.supervisor && k === 'all'
+        ? 'My customers'
+        : filters[k as keyof typeof filters];
+  const [scope, setScope] = useState('');
+  const result = usePage(w, section, offset, directory ? search : '', '', scope),
     d = result.page;
-  const attention = usePage(w, 'queue');
+  const attention = usePage(w, 'queue', 0, '', '', scope);
   const a = attention.page;
+  const counts: Record<string, number | undefined> = {
+    queue: a?.attention,
+    reviewing: a?.reviewing,
+    waiting: a?.waiting,
+    follow_up: a?.scheduled,
+  };
+  const cards = ['queue', 'reviewing', 'waiting', 'follow_up'];
   function change(s: string) {
     move(0);
     pick(s);
+    find('');
     sessionStorage.setItem(memoryKey, s);
   }
   const add = async (e: FormEvent<HTMLFormElement>) => {
@@ -805,7 +857,46 @@ export function Customers({ setup }: { setup: Setup }) {
   return (
     <div className="rvPage">
       <div className="rvHeading">
-        <h1>Customers</h1>
+        {rail &&
+          sub &&
+          createPortal(
+            <nav aria-label="Customer views" className="nvSub">
+              <button className="nvBack" onClick={() => submenu(false)}>
+                <ArrowLeft size={16} /> Main menu
+              </button>
+              {views.map(([key]) => {
+                const Icon = menuIcons[Object.keys(filters).indexOf(key)];
+                return (
+                  <div key={key}>
+                    {key === 'all' ? (
+                      <h5>Customers</h5>
+                    ) : key === 'queue' ? (
+                      <h5>Work queues</h5>
+                    ) : key === 'new' ? (
+                      <h5>Relationships</h5>
+                    ) : key === 'resolved' ? (
+                      <h5>History</h5>
+                    ) : null}
+                    <button aria-current={section === key ? 'page' : undefined} onClick={() => change(key)}>
+                      <Icon size={17} />
+                      {title(key)}
+                      {!!counts[key] && <b>{counts[key]}</b>}
+                    </button>
+                  </div>
+                );
+              })}
+            </nav>,
+            rail,
+          )}
+        <div className="nvTitle">
+          <h1>Customers</h1>
+          <small>Conversations, decisions and follow-ups</small>
+        </div>
+        {!sub && (
+          <button className="link" onClick={() => submenu(true)}>
+            Customer menu
+          </button>
+        )}
         {setup.supervisor && (
           <button
             className="btn small"
@@ -818,65 +909,78 @@ export function Customers({ setup }: { setup: Setup }) {
           </button>
         )}
       </div>
-      <section className="rvBox">
-        <header>
-          <BellRing size={17} />
-          <h2>Needs attention</h2>
-          {a && <b className="rvCount">{a.count}</b>}
-          <span className="rvSpacer" />
-          {a && (
-            <button className="link" onClick={() => change(section === 'queue' ? 'all' : 'queue')}>
-              {section === 'queue' ? 'Directory' : 'View all'} <ChevronRight size={14} />
+      <div className="nvStats">
+        {cards.map((key, i) => {
+          const Icon = menuIcons[i + 1];
+          return (
+            <button
+              key={key}
+              className={'metric' + i}
+              aria-pressed={section === key}
+              onClick={() => change(section === key ? 'all' : key)}
+            >
+              <i>
+                <Icon size={19} />
+              </i>
+              <span>{title(key)}</span>
+              <strong>{counts[key] ?? '–'}</strong>
+              <ChevronRight size={15} />
             </button>
-          )}
-        </header>
-        <State result={attention} />
-        {section !== 'queue' &&
-          a &&
-          (a.queue?.length ? (
-            a.queue.slice(0, 3).map((r) => <RequestRow key={r.id} r={r} w={w} />)
-          ) : (
-            <div className="rvEmpty">
-              No reviews due.{' '}
-              {a.waiting > 0 && (
-                <button className="link" onClick={() => change('waiting')}>
-                  {a.waiting} waiting for follow-up
-                </button>
-              )}
-            </div>
-          ))}
-      </section>
-      <div className="rvToolbar">
-        <div className="rvTabs">
-          {views
-            .filter(([k]) => primary.includes(k))
-            .map(([k, v]) => (
-              <button key={k} aria-pressed={section === k} onClick={() => change(k)}>
-                {v}
-                {k === 'waiting' && a?.waiting ? ' ' + a.waiting : ''}
+          );
+        })}
+      </div>
+      {['all', 'queue'].includes(section) && (
+        <section className="rvBox nvAttention">
+          <header>
+            <BellRing size={17} />
+            <h2>Needs attention</h2>
+            {a && <b className="rvCount">{a.count} requests</b>}
+            <span className="rvSpacer" />
+            {a && (
+              <button className="link" onClick={() => change(section === 'queue' ? 'all' : 'queue')}>
+                {section === 'queue' ? 'Directory' : 'View all'} <ChevronRight size={14} />
               </button>
+            )}
+          </header>
+          <State result={attention} />
+          {section !== 'queue' &&
+            a &&
+            (a.queue?.length ? (
+              a.queue.slice(0, 3).map((r) => <RequestRow key={r.id} r={r} w={w} />)
+            ) : (
+              <div className="rvEmpty">
+                No reviews due.{' '}
+                {a.waiting > 0 && (
+                  <button className="link" onClick={() => change('waiting')}>
+                    {a.waiting} waiting for follow-up
+                  </button>
+                )}
+              </div>
             ))}
+        </section>
+      )}
+      <div className="rvToolbar nvFilters">
+        {setup.supervisor && setup.hasTeam && (
           <select
-            aria-label="More customer views"
-            className="rvViews"
-            value={primary.includes(section) ? '' : section}
-            onChange={(e) => change(e.target.value)}
+            className="nvSelect nvScope"
+            value={scope}
+            aria-label="Show customers for"
+            onChange={(e) => {
+              move(0);
+              setScope(e.target.value);
+            }}
           >
-            <option value="" disabled>
-              More views
-            </option>
-            {views
-              .filter(([k]) => !primary.includes(k))
-              .map(([key, title]) => (
-                <option key={key} value={key}>
-                  {title}
-                </option>
-              ))}
+            <option value="">Entire team</option>
+            {a?.staff?.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.id === setup.memberId ? 'Assigned to me' : p.name}
+              </option>
+            ))}
           </select>
-        </div>
+        )}
         <select
           aria-label="Customer view"
-          className="rvViews rvCompact"
+          className="nvSelect"
           value={section}
           onChange={(e) => change(e.target.value)}
         >
@@ -908,7 +1012,7 @@ export function Customers({ setup }: { setup: Setup }) {
         <section className="rvBox">
           <header>
             {directory ? <ContactRound size={17} /> : <Clock3 size={16} />}
-            <h2>{filters[section as keyof typeof filters]}</h2>
+            <h2>{title(section)}</h2>
             <b className="rvCount">{d.total}</b>
             <span className="rvSpacer" />
             <small>Updated {result.at}</small>
@@ -927,7 +1031,14 @@ export function Customers({ setup }: { setup: Setup }) {
                     </span>
                   </button>
                   <div className="rvStatus">
-                    <span className="rvPill">{label(c.lead_stage)}</span>
+                    {c.mode === 'human_only' ? (
+                      <span className={'nvTag ' + (c.takeover_by ? 'blue' : '')}>
+                        {c.takeover_by ? 'Takeover' : 'Staff review'}
+                        {c.needs_response ? ' · Reply' : ''}
+                      </span>
+                    ) : (
+                      <span className="rvPill">{label(c.lead_stage)}</span>
+                    )}
                     <small>
                       {c.representative || 'Owner'} · {time(c.last_message_at)}
                     </small>

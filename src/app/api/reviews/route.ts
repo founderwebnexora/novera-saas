@@ -22,6 +22,7 @@ export const POST = endpoint(async ({ db, b, user }) => {
         'mine',
         'inactive',
         'new',
+        'reviewing',
         'assigned',
         'waiting',
         'queue',
@@ -38,7 +39,7 @@ export const POST = endpoint(async ({ db, b, user }) => {
         section,
         searchtext: clean(b.search),
         offsetrows: Math.max(0, Math.min(1000000, Math.trunc(Number(b.offset) || 0))),
-        focus: section === 'profile' ? uuid(b.thread) : null,
+        focus: section === 'profile' ? uuid(b.thread) : b.scope ? uuid(b.scope) : null,
       }),
     );
   }

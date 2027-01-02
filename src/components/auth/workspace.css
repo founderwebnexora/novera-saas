@@ -1,0 +1,620 @@
+/* Shared dashboard surfaces. Keep independent columns scrollable, never stack documents above chat. */
+.client.desk {
+  --canvas: #0c1725;
+  --soft: #142235;
+  --paper: #101d2b;
+  --panel: #142334;
+  --muted: #a3b6c9;
+  --ink: #eef6ff;
+  --line: #2b3d50;
+  --wash: #10202f;
+  --subtle: #1c3042;
+  --selected: #10483f;
+  --primary: #51dfbd;
+  --accent: #51dfbd;
+  --out: #154c46;
+  --lift: 0 3px 12px #05193012, 0 1px 2px #05193008;
+  background: var(--canvas);
+  color: var(--ink);
+}
+.client.desk:has(.themeSwitch[aria-pressed='true']) {
+  --canvas: #e7edf4;
+  --soft: #f3f7fb;
+  --line: #dce5ee;
+  --muted: #566b81;
+  --ink: #152842;
+  --wash: #f6f9fc;
+  --subtle: #edf3f8;
+  --selected: #dcf5ee;
+  --primary: #007a68;
+  --accent: #007866;
+  --out: #c9f2e7;
+  --paper: #fff;
+  --panel: #fff;
+}
+.client.desk .deskTop {
+  background: linear-gradient(102deg, #0c2035, #112f4d 48%, #0d3140);
+  color: #f6fbff;
+  border-color: #ffffff18;
+  box-shadow: 0 3px 18px #02142912;
+}
+.client.desk .deskTop :is(.word, .workspaceLink, .square, .waLink, .labName) {
+  color: #eff7ff;
+}
+.client.desk .deskTop .word svg {
+  filter: brightness(0) invert(1);
+}
+.client.desk .deskTop :is(.agentBadge, .labSim, .rvNotice) {
+  border: 1px solid #ffffff25;
+  background: #ffffff0e;
+  color: #adf4dc;
+  box-shadow: none;
+}
+.client.desk .deskTop .rvNotice {
+  color: #ffdc9c;
+  background: #ffb34214;
+  border-color: #ffbd5438;
+}
+.client.desk .deskTop .initials {
+  background: #afefe0;
+  color: #053b36;
+}
+.client.desk .deskBody {
+  background: radial-gradient(ellipse at 75% 110%, #0dceb119, transparent 65%), var(--canvas);
+}
+.client.desk .modulePage {
+  background: transparent;
+}
+@media (min-width: 768px) {
+  .client.desk .sideRail {
+    background:
+      radial-gradient(ellipse 120% 45% at 0 97%, #007f8177, transparent),
+      linear-gradient(160deg, #0c2035, #102e4e 57%, #0a3546);
+    border: 0;
+    color: #eff7ff;
+    scrollbar-width: thin;
+    scrollbar-color: #26516e transparent;
+  }
+  .client.desk .sideRail :is(nav a, .themeSwitch, .square, .labWho, .labWho small) {
+    color: #c9dcec;
+  }
+  .client.desk .sideRail nav {
+    border-color: #ffffff20;
+  }
+  .client.desk .sideRail :is(nav a, .themeSwitch, .square, nav button):hover {
+    background: #ffffff12;
+    color: white;
+  }
+  .client.desk .sideRail :is(nav a[aria-current], nav button[aria-current]) {
+    background: linear-gradient(115deg, #117972, #156376);
+    box-shadow:
+      inset 0 0 0 1px #5df2df44,
+      0 4px 9px #08193229;
+    color: white;
+  }
+  .client.desk .sideRail .rvBadge,
+  .nvSub b {
+    margin-left: auto;
+    color: #ddfff6;
+    background: #2a807e;
+    border-radius: 20px;
+    padding: 2px 7px;
+    font-size: 11px;
+  }
+  .client.desk .sideRail:has(.nvSub) > :is(nav:not(.nvSub), button:first-child, .labWho) {
+    display: none;
+  }
+  .client.desk:has(.nvSub) {
+    grid-template-columns: 216px minmax(0, 1fr);
+  }
+  .client.desk .sideRail .nvSub {
+    order: -1;
+    display: grid;
+    border: 0;
+    padding: 0;
+    gap: 3px;
+    animation: nvIn 0.18s ease-out;
+  }
+  .nvSub h5 {
+    font-size: 10px;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: #91b0c8;
+    margin: 20px 12px 9px;
+  }
+  .desk .nvSub button {
+    display: flex;
+    align-items: center;
+    text-align: left;
+    width: 100%;
+    height: 40px;
+    gap: 11px;
+    padding: 0 11px;
+    border-radius: 10px;
+    font-size: 13px;
+    color: #dbe9fc;
+  }
+  .desk .nvSub .nvBack {
+    border-bottom: 1px solid #ffffff1a;
+    border-radius: 0;
+    color: #b3d6e7;
+  }
+  .client.desk .mailGrid {
+    gap: 12px;
+    padding: 14px;
+  }
+  .client.desk :is(.roster, .conversation, .nvDrawer) {
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: var(--lift);
+    overflow: hidden;
+    background: var(--panel);
+  }
+  .client.desk .roster {
+    width: clamp(266px, 23vw, 360px);
+  }
+  .client.desk .mailGrid:has(.nvDrawer) .roster {
+    width: clamp(252px, 20vw, 334px);
+  }
+  .client.desk .nvFilters .nvSelect:not(.nvScope) {
+    display: none;
+  }
+}
+@keyframes nvIn {
+  from {
+    opacity: 0.25;
+    transform: translateX(12px);
+  }
+}
+.desk .nvContext {
+  display: grid;
+  gap: 8px;
+  padding: 15px;
+  border-radius: 13px;
+  background: linear-gradient(124deg, color-mix(in srgb, #f1ab47 9%, var(--panel)), var(--soft));
+  border: 1px solid color-mix(in srgb, #f1ab47 30%, var(--line));
+  margin-top: 14px;
+}
+.nvContext span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+  color: var(--muted);
+}
+.nvContext small {
+  color: var(--muted);
+  line-height: 1.55;
+}
+.nvContext b {
+  font-size: 20px;
+}
+.nvContext label {
+  font-size: 12px;
+  display: grid;
+  gap: 5px;
+}
+.desk .nvContext input {
+  width: 100%;
+  min-width: 0;
+  height: 39px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  padding: 0 10px;
+  background: var(--panel);
+  color: var(--ink);
+}
+.desk .nvDrawer {
+  flex: 0 0 clamp(305px, 24vw, 395px);
+  min-width: 0;
+  animation: nvIn 0.18s ease-out;
+}
+.desk .nvWorkspace {
+  height: 100%;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  background: var(--panel);
+  color: var(--ink);
+  padding: 0 14px 22px;
+  overflow-wrap: anywhere;
+}
+.nvWorkspace > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  min-height: 58px;
+}
+.desk .nvWorkspace > header button {
+  padding: 9px 5px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--muted);
+}
+.desk .nvWorkspace > header button[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--accent);
+}
+.desk .nvWorkspace :is(.rvReview, .nrRequests, .profileBody) {
+  max-height: none;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  padding: 14px 0;
+}
+.desk .nvWorkspace .rvReviewBody {
+  gap: 15px;
+}
+.desk .nvWorkspace .rvCaseHeading,
+.desk .nvWorkspace .rvCaseMeta {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.desk .nvWorkspace .rvCaseHeading {
+  font-size: 16px;
+  margin-bottom: 12px;
+}
+.desk .nvWorkspace :is(.rvVerdict, .nrRequests section, .nvEvent) {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 13px;
+  display: grid;
+  width: 100%;
+  gap: 7px;
+  margin: 10px 0;
+  text-align: left;
+}
+.desk .nvEvent small,
+.nvControls small,
+.nvTitle small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.nvWorkspace h4 {
+  margin: 20px 0 10px;
+}
+.nvEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 45px 10px;
+  color: var(--muted);
+}
+.desk .nvControls {
+  display: grid;
+  gap: 12px;
+}
+.desk .nvControls > button {
+  display: grid;
+  gap: 5px;
+  background: var(--soft);
+  color: var(--ink);
+  padding: 16px;
+  border: 1px solid var(--line);
+  text-align: left;
+  border-radius: 12px;
+}
+.desk .nvControls > button:enabled:hover {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.desk .nvControls input[type='checkbox'] {
+  width: auto;
+  min-height: auto;
+}
+.client.desk .chatHead {
+  height: 70px;
+  gap: 7px;
+  padding: 0 13px;
+  flex: none;
+}
+.client.desk .chatName {
+  flex: 1;
+  min-width: 0;
+}
+.desk .chatName span,
+.desk .chatName strong,
+.desk .chatName small {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.desk .chatName small {
+  display: block;
+}
+.desk .nvMode,
+.desk .nvReview,
+.desk .nvTag {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--accent);
+  background: var(--selected);
+  border-radius: 10px;
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.nvMode i {
+  width: 6px;
+  height: 6px;
+  border-radius: 100%;
+  background: currentColor;
+}
+.desk .nvTag,
+.desk .nvMode.amber {
+  color: #914500;
+  background: #ffedcf;
+}
+.desk .nvTag.blue,
+.desk .nvMode.blue {
+  color: #2155a6;
+  background: #deebff;
+}
+.desk .nvTag {
+  font-size: 11px;
+  border-radius: 7px;
+  padding: 3px 7px;
+  width: max-content;
+  margin-top: 4px;
+}
+.client.desk .timeline {
+  flex: 1 1 0;
+  min-height: 0;
+  background: radial-gradient(circle at 90% 80%, #36aeae0d, transparent 50%), var(--soft);
+  padding-top: 15px;
+}
+.desk .timeline .bubble {
+  box-shadow: 0 2px 5px #1527440b;
+  border: 1px solid #3658720e;
+  border-radius: 14px;
+}
+.desk .timeline .incoming .bubble {
+  background: var(--panel);
+  border-top-left-radius: 4px;
+}
+.desk .timeline .outgoing .bubble {
+  border-bottom-right-radius: 4px;
+  background: var(--out);
+}
+.desk .timeline .outgoing:has(.sender) .sender {
+  font-weight: 600;
+}
+.nvDocument summary {
+  cursor: pointer;
+  font-size: 13px;
+  display: grid;
+  gap: 5px;
+}
+.nvDocument summary small {
+  color: var(--accent);
+}
+.client.desk .composeArea {
+  background: var(--soft);
+  flex: none;
+  padding: 10px 12px 13px;
+}
+.client.desk .messageBox {
+  box-shadow: var(--lift);
+  border-radius: 16px;
+  background: var(--panel);
+}
+.client.desk .listHead > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 12px -9px 10px;
+}
+.client.desk .listHead > div button {
+  font-size: 12px;
+  min-height: 34px;
+  border-radius: 9px;
+  padding: 4px 2px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.client.desk .listHead > div button:hover {
+  background: var(--soft);
+}
+.client.desk .listHead > div button[aria-pressed='true'] {
+  background: var(--selected);
+}
+.client.desk .listHead > div button::after {
+  display: none;
+}
+@media (max-width: 760px) {
+  .client.desk .listHead > div button {
+    min-height: 42px;
+    font-size: 13px;
+  }
+}
+.desk .threads > button {
+  border-radius: 12px;
+  margin: 4px 0;
+}
+.desk .threads > button[aria-current='true'] {
+  background: var(--selected);
+  box-shadow: inset 3px 0 var(--primary);
+}
+.client.desk .rvBox {
+  box-shadow: var(--lift);
+  border-color: var(--line);
+}
+.desk .rvTitle,
+.desk .nvTitle h1 {
+  font-size: 24px;
+  margin: 0 0 5px;
+  letter-spacing: -0.04em;
+}
+.nvStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.desk .nvStats button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 16px 14px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--tone) 6%, var(--panel)), var(--panel) 85%);
+  box-shadow: var(--lift);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  text-align: left;
+  min-width: 0;
+  color: var(--ink);
+}
+.nvStats .metric0 {
+  --tone: #e18a26;
+}
+.nvStats .metric1 {
+  --tone: #497ddc;
+}
+.nvStats .metric2 {
+  --tone: #9161d6;
+}
+.nvStats .metric3 {
+  --tone: #129d89;
+}
+.nvStats button span {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.nvStats button strong {
+  font-size: 25px;
+  line-height: 1.05;
+  grid-column: 2;
+}
+.nvStats button i {
+  grid-row: 1/3;
+  background: var(--tone);
+  border-radius: 12px;
+  width: 37px;
+  height: 37px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--tone) 23%, transparent);
+}
+.nvStats button > svg {
+  grid-column: 3;
+  grid-row: 1/3;
+  color: var(--muted);
+}
+.desk .nvStats button:is(:hover, [aria-pressed='true']) {
+  border-color: var(--tone);
+  box-shadow: inset 0 -3px var(--tone);
+}
+.desk .nvSelect {
+  border-radius: 10px;
+  padding: 10px;
+  background: var(--panel);
+  color: var(--ink);
+}
+.desk .nvFilters:empty {
+  display: none;
+}
+.desk .nvFilters .rvSearch {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  flex: 1;
+}
+.desk .nvAttention header > svg {
+  color: #e58f30;
+}
+.desk .rvRow:hover,
+.desk .rvPerson:hover {
+  background: var(--soft);
+}
+@media (max-width: 1050px) {
+  .nvStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 781px) and (max-width: 1250px) {
+  .client.desk.mail.expanded {
+    grid-template-columns: 68px minmax(0, 1fr);
+  }
+  .client.desk.mail .sideRail nav span,
+  .client.desk.mail .sideRail .labWho {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .desk .sideRail .nvSub {
+    display: none;
+  }
+  .client.desk .sideRail .themeSwitch {
+    color: white;
+  }
+  .nvStats {
+    gap: 8px;
+  }
+  .desk .nvStats button {
+    gap: 4px 7px;
+    padding: 12px 8px;
+  }
+  .nvStats button i {
+    width: 29px;
+    height: 29px;
+    border-radius: 9px;
+  }
+  .nvStats button strong {
+    font-size: 20px;
+  }
+  .nvStats button > svg {
+    display: none;
+  }
+  .nvStats button span {
+    font-size: 11px;
+  }
+  .desk .nvWorkspace {
+    padding: 0 3px 16px;
+  }
+  .client.desk .chatHead {
+    gap: 3px;
+    padding: 0 6px;
+    height: 63px;
+  }
+  .client.desk .chatHead .square {
+    width: 29px;
+  }
+  .client.desk .chatHead .chatName .personPic {
+    display: none;
+  }
+  .desk .nvMode,
+  .desk .nvReview {
+    font-size: 10px;
+    padding: 7px 5px;
+    gap: 3px;
+  }
+  .client.desk .chatName strong {
+    font-size: 13px;
+  }
+  .client.desk .chatName small {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .client.desk .nvDrawer,
+  .client.desk .sideRail .nvSub {
+    animation: none;
+  }
+}

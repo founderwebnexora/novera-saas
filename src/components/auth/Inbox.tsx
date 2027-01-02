@@ -2,6 +2,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
+  Pin,
+  SlidersHorizontal,
+  ClipboardCheck,
   ArrowDown,
   MessageCircle,
   Search,
@@ -35,6 +38,9 @@ type Thread = {
   id: string;
   mode: string;
   human_until?: string;
+  control_version: number;
+  takeover_by?: string;
+  resume_at?: string;
   last_message_at: string;
   last_message_preview: string;
   lead_stage: string;
@@ -66,6 +72,8 @@ type Message = {
   longitude?: number;
 };
 type Snapshot = {
+  activity?: Array<{ event: string; created_at: string; actor_id?: string }>;
+  settings?: { minutes: number; agents: boolean };
   reviews?: Review[];
   staff?: any[];
   pending?: string[];
@@ -159,7 +167,8 @@ function preview(raw: string) {
 }
 export function automation(setup: any, t?: Thread) {
   const a = setup.assistant;
-  if (t?.mode === "human_only") return "Human review";
+  if (t?.mode === "human_only")
+    return t.takeover_by ? "Staff takeover" : "Staff review";
   if (!a || a.deployment === "off" || !a.deployment) return "AI off";
   if (!setup.wa?.webhook_subscribed || setup.wa?.health_status !== "healthy")
     return "Offline";
@@ -325,7 +334,14 @@ function Media({
     </div>
   );
 }
-const filters = ["All", "Unread", "Needs reply", "Approvals", "Human"];
+const filters = [
+  "All",
+  "Unread",
+  "Needs reply",
+  "Approvals",
+  "Staff review",
+  "Takeover",
+];
 export function Inbox({
   setup,
   tenantId,
@@ -421,7 +437,10 @@ export function Inbox({
         (filter === "Unread" && t.unread_count > 0) ||
         (filter === "Needs reply" && t.needs_response) ||
         (filter === "Approvals" && data.pending?.includes(t.id)) ||
-        (filter === "Human" && t.mode === "human_only")),
+        (filter === "Staff review" &&
+          t.mode === "human_only" &&
+          !t.takeover_by) ||
+        (filter === "Takeover" && !!t.takeover_by)),
   );
   const active = data.conversations.find((t) => t.id === id);
   const messages = data.messages
@@ -516,6 +535,15 @@ export function Inbox({
               <span className="threadCopy">
                 <strong>{nameOf(t)}</strong>
                 <span>{preview(t.last_message_preview)}</span>
+                {t.mode === "human_only" && (
+                  <small className={"nvTag " + (t.takeover_by ? "blue" : "")}>
+                    {t.takeover_by
+                      ? "Takeover"
+                      : t.needs_response
+                        ? "Needs reply"
+                        : "Staff review"}
+                  </small>
+                )}
               </span>
               <span className="threadMeta">
                 <time>{when(t.last_message_at)}</time>
@@ -586,9 +614,11 @@ function ThreadView({
     pending.find((r) => r.assigned_to === setup.memberId) ||
     pending[0];
   const cannotReply =
-    !!review &&
-    ((review.state === "resolved" && pending.length > 0) ||
-      (review.state !== "resolved" && review.assigned_to !== setup.memberId));
+    (!!t.takeover_by && t.takeover_by !== setup.memberId) ||
+    (!!review &&
+      ((review.state === "resolved" && pending.length > 0) ||
+        (review.state !== "resolved" &&
+          review.assigned_to !== setup.memberId)));
   const replyReview = review?.state === "resolved" ? undefined : review;
   const [reply, write] = useState(drafts.current.get(id) || ""),
     [note, type] = useState("");
@@ -596,7 +626,14 @@ function ThreadView({
     [info, update] = useState<any>(null),
     [error, warn] = useState("");
   const [busy, wait] = useState(false),
-    [hidden, hide] = useState(false),
+    [tab, setTab] = useState(() =>
+      chosen && new URLSearchParams(location.search).get("thread") === id
+        ? "Review"
+        : "",
+    ),
+    [pinned, pin] = useState(false),
+    [narrow, resize] = useState(() => matchMedia("(max-width:1100px)").matches),
+    [finalize, finish] = useState(""),
     [jump, showJump] = useState(false);
   const [products, items] = useState<any[]>([]),
     [summary, describe] = useState(c?.ai_summary || "");
@@ -679,7 +716,13 @@ function ThreadView({
     const row = scroll.current?.querySelector<HTMLElement>(
       "[data-trigger=true]",
     );
-    if (!row || !review?.source_id || latest?.id === review.source_id) return;
+    if (
+      !chosen ||
+      !row ||
+      !review?.source_id ||
+      latest?.id === review.source_id
+    )
+      return;
     bottom.current = false;
     row.scrollIntoView({ block: "center" });
     showJump(true);
@@ -693,15 +736,43 @@ function ThreadView({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  function mode(value: string, minutes = 0) {
+  const linked = (data?.requests || []).filter((x) => x.conversation_id === id);
+  const docs =
+    tab === "History"
+      ? linked
+      : linked.filter((x) => x.id === review?.proposal_id);
+  const takeover = t.takeover_by,
+    own = takeover === setup.memberId,
+    manager = setup.supervisor || setup.owner;
+  const temporary = human && !takeover;
+  const blockers = pending.some(
+    (r) =>
+      r.kind !== "follow_up" &&
+      !(
+        r.first_reply_at &&
+        r.state === "in_progress" &&
+        (r.kind === "human" ||
+          (r.kind === "verification" && r.reason === "Manual reply needed"))
+      ),
+  );
+  const left = t.resume_at
+    ? Math.ceil((Date.parse(t.resume_at) - now) / 60000)
+    : 0;
+  const priorCount = useRef(pending.length);
+  useEffect(() => {
+    if (priorCount.current && !pending.length && !pinned && tab === "Review")
+      setTab("");
+    priorCount.current = pending.length;
+  }, [pending.length, tab, pinned]);
+  useEffect(() => {
+    const small = matchMedia("(max-width:1100px)");
+    const sync = () => resize(small.matches);
+    small.addEventListener("change", sync);
+    return () => small.removeEventListener("change", sync);
+  }, []);
+  function mode(value: string) {
     void task(async () => {
-      await action("mode", {
-        value,
-        revision: setup.assistant?.revision,
-        until: minutes
-          ? new Date(Date.now() + minutes * 60000).toISOString()
-          : null,
-      });
+      await action("control", { value, version: t.control_version });
       close();
       refresh();
     });
@@ -741,9 +812,11 @@ function ThreadView({
           reviewId: replyReview?.id,
           revision: replyReview?.revision,
           seenId: latest?.id,
+          completeDecision: !!finalize && finalize === replyReview?.id,
           body: reply.trim(),
         });
       draft("");
+      finish("");
       attach(null);
       bottom.current = true;
       refresh();
@@ -773,7 +846,11 @@ function ThreadView({
       <button className="link" onClick={() => open("New request")}>
         + Request or follow-up
       </button>
-      {setup.local && <a className="link" href={"/app/operations?thread="+id}>Create a quotation</a>}
+      {setup.local && (
+        <a className="link" href={"/app/operations?thread=" + id}>
+          Create a quotation
+        </a>
+      )}
       <dl>
         <dt>Lead stage</dt>
         <dd>
@@ -880,6 +957,376 @@ function ThreadView({
       </details>
     </div>
   );
+  const activeQuote = linked.find(
+    (x) =>
+      x.state === "approved" &&
+      x.proposal.kind === "quote" &&
+      x.proposal.total &&
+      x.proposal.currency,
+  );
+  const [offer, setOffer] = useState("");
+  useEffect(() => {
+    setOffer("");
+    finish("");
+  }, [review?.id, activeQuote?.id]);
+  const price = activeQuote?.proposal.total || 0;
+  const reduced = Math.round(Number(offer) * 100);
+  const currency = activeQuote?.proposal.currency || "INR";
+  const money = (n: number) =>
+    currency +
+    " " +
+    (n / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const validOffer =
+    !!activeQuote &&
+    reduced > 0 &&
+    reduced < price &&
+    Number.isSafeInteger(reduced);
+  const handoffReply = async () => {
+    if (
+      !activeQuote ||
+      !validOffer ||
+      !review ||
+      !canSend ||
+      !setup.owner ||
+      review.decision ||
+      reply ||
+      file
+    )
+      return;
+    const note =
+      "Revised price " +
+      money(reduced) +
+      " · Quote " +
+      activeQuote.id.slice(0, 8);
+    const body =
+      "Revised quotation\n" +
+      activeQuote.proposal.name +
+      "\nOriginal price · " +
+      money(price) +
+      "\nDiscount · " +
+      money(price - reduced) +
+      "\nSubtotal · " +
+      money(reduced) +
+      "\nExcludes any additional taxes and fees. Subject to availability.\nReference " +
+      activeQuote.id.slice(0, 8) +
+      " / " +
+      review.id.slice(0, 8);
+    if (!confirm("Approve and send this revised quotation?\n\n" + body)) return;
+    await task(async () => {
+      await api("reviews", {
+        tenantId,
+        action: "discount_decision",
+        thread: id,
+        request: review.id,
+        revision: review.revision,
+        decision: "approved",
+        note,
+      });
+      try {
+        await api("inbox/reply", {
+          tenantId,
+          conversationId: id,
+          reviewId: review.id,
+          revision: review.revision + 1,
+          seenId: latest?.id,
+          body,
+          completeDecision: true,
+        });
+        setOffer("");
+        bottom.current = true;
+      } catch {
+        throw Error(
+          "Decision saved. Delivery is unconfirmed. Check the conversation before retrying.",
+        );
+      } finally {
+        refresh();
+      }
+    });
+  };
+  const workspace = (
+    <div className="nvWorkspace">
+      <header>
+        {["Review", "Customer", "History"].map((k) => (
+          <button key={k} aria-pressed={k === tab} onClick={() => setTab(k)}>
+            {k}
+            {k === "Review" && pending.length ? " " + pending.length : ""}
+          </button>
+        ))}
+        {!narrow && (
+          <>
+            <button
+              aria-label="Pin panel"
+              aria-pressed={pinned}
+              onClick={() => pin(!pinned)}
+            >
+              <Pin size={15} />
+            </button>
+            <button aria-label="Close panel" onClick={() => setTab("")}>
+              <X size={16} />
+            </button>
+          </>
+        )}
+      </header>
+      {tab === "Review" && !review && (
+        <div className="nvEmpty">
+          <ClipboardCheck />
+          <p>No open requests</p>
+          <button className="link" onClick={() => open("New request")}>
+            Add a request
+          </button>
+        </div>
+      )}
+      {tab === "Customer" && details}
+      {tab === "Review" && review && review.state !== "resolved" && (
+        <div className="nvContext">
+          <span>
+            <ClipboardCheck size={15} />{" "}
+            {review.kind === "discount"
+              ? "Price negotiation"
+              : "Request details"}
+          </span>
+          {review.kind === "discount" && activeQuote ? (
+            <>
+              <strong>{activeQuote.proposal.name}</strong>
+              <small>
+                Latest approved quotation · {activeQuote.id.slice(0, 8)}
+              </small>
+              <b>{money(price)}</b>
+              {setup.owner &&
+                !review.decision &&
+                !review.proposal_id &&
+                review.assigned_to === setup.memberId && (
+                  <>
+                    <label>
+                      Revised total ({currency})
+                      <input
+                        type="number"
+                        min="0.01"
+                        max={(price - 1) / 100}
+                        step="0.01"
+                        value={offer}
+                        onChange={(e) => setOffer(e.target.value)}
+                        placeholder="Enter a lower price"
+                      />
+                    </label>
+                    {offer && (
+                      <small>
+                        {validOffer
+                          ? "Discount " +
+                            money(price - reduced) +
+                            " · " +
+                            (((price - reduced) * 100) / price).toFixed(2) +
+                            "%"
+                          : "Choose a positive total below the current price."}
+                      </small>
+                    )}
+                    <button
+                      className="btn small"
+                      disabled={!validOffer || !canSend || !!reply || !!file}
+                      onClick={handoffReply}
+                    >
+                      Approve & send revised quote
+                    </button>
+                    {(reply || file) && (
+                      <small>Finish or clear the current draft first.</small>
+                    )}
+                  </>
+                )}
+            </>
+          ) : (
+            <small>
+              {review.kind === "discount"
+                ? "No approved quotation linked. Confirm the product and price before offering a discount."
+                : review.kind === "payment"
+                  ? "Verify the amount and reference before confirming payment."
+                  : review.kind === "return" || review.kind === "exchange"
+                    ? "Check the purchase and return policy before responding."
+                    : review.kind === "booking"
+                      ? "Check the requested time and availability before confirming."
+                      : review.kind === "delivery"
+                        ? "Check tracking and confirm the next step with the customer."
+                        : "Reply in the chat or assign the next step here."}
+            </small>
+          )}
+        </div>
+      )}
+      {tab === "History" && (
+        <>
+          <h4>Activity</h4>
+          {data?.activity?.map((e, i) => (
+            <div className="nvEvent" key={i}>
+              <b>{e.event.replaceAll("_", " ")}</b>
+              <small>
+                {e.actor_id
+                  ? data.staff?.find((s) => s.id === e.actor_id)?.name || "Team"
+                  : "System"}{" "}
+                · {when(e.created_at)}
+              </small>
+            </div>
+          ))}
+          <h4>Requests</h4>
+          {all.map((r) => (
+            <button
+              className="nvEvent"
+              key={r.id}
+              onClick={() => {
+                selectReview(r.id);
+                setTab("Review");
+              }}
+            >
+              <b>
+                {r.kind.replaceAll("_", " ")} · {r.state.replaceAll("_", " ")}
+              </b>
+              <small>
+                {r.handler} · {when(r.created_at)}
+              </small>
+              {r.decision_maker && (
+                <small>
+                  {r.decision_state} by {r.decision_maker}
+                </small>
+              )}
+            </button>
+          ))}
+          {!all.length && !docs.length && <p>No requests or documents yet.</p>}
+        </>
+      )}
+      {tab === "Review" && (
+        <ReviewPanel
+          setup={setup}
+          thread={id}
+          all={all}
+          staff={data?.staff || []}
+          selected={review}
+          select={selectReview}
+          refresh={refresh}
+          summary={summary}
+          sourceVisible={
+            !narrow &&
+            messages.some((message) => message.id === review?.source_id)
+          }
+        />
+      )}
+      {tab !== "Customer" && !!docs.length && (
+        <div className="nrRequests" key={id}>
+          <h4>Documents & approvals</h4>
+          {docs.map((row) => {
+            const p = row.proposal;
+            const doc = ["quote", "bill"].includes(p.kind)
+              ? documentText(p)
+              : "";
+            return (
+              <section key={row.id}>
+                <strong>
+                  {p.kind} · {row.state}
+                </strong>
+                <small>
+                  {new Date(row.created_at).toLocaleString()} · Ref{" "}
+                  {row.id.slice(0, 8)}
+                </small>
+                {doc ? (
+                  <p style={{ whiteSpace: "pre-line" }}>{doc}</p>
+                ) : (
+                  <p>
+                    {p.name}{" "}
+                    {p.total
+                      ? p.currency +
+                        " " +
+                        (p.total / 100).toLocaleString("en-IN")
+                      : "Review the customer’s message before proceeding."}
+                  </p>
+                )}
+                {row.state === "pending" && setup.owner && (
+                  <>
+                    <small>
+                      Review only. This will not send a message, charge money or
+                      confirm a booking.
+                    </small>
+                    <div className="actions">
+                      {["approved", "declined"].map((d) => (
+                        <button
+                          key={d}
+                          className={
+                            "btn small " + (d === "declined" ? "secondary" : "")
+                          }
+                          disabled={busy}
+                          onClick={async () => {
+                            if (
+                              !confirm(
+                                (d === "approved" ? "Approve" : "Decline") +
+                                  " this " +
+                                  p.kind +
+                                  " request?",
+                              )
+                            )
+                              return;
+                            wait(true);
+                            try {
+                              await action("decide", {
+                                request: row.id,
+                                decision: d,
+                              });
+                              refresh();
+                            } catch (e) {
+                              warn(issue(e));
+                            } finally {
+                              wait(false);
+                            }
+                          }}
+                        >
+                          {d === "approved" ? "Approve" : "Decline"}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {row.state === "approved" && doc && (
+                  <button
+                    className="link"
+                    onClick={() => {
+                      if (!reply || confirm("Replace the current draft?")) {
+                        draft(doc + "\nReference " + row.id.slice(0, 8));
+                        if (narrow) setTab("");
+                        input.current?.focus();
+                      }
+                    }}
+                  >
+                    Insert in reply
+                  </button>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === "Review" &&
+        review?.kind === "discount" &&
+        review.state !== "resolved" &&
+        review.decision &&
+        review.assigned_to === setup.memberId && (
+          <button
+            className="btn"
+            onClick={() => {
+              if (reply && !confirm("Replace this draft?")) return;
+              draft(
+                review.decision === "approved"
+                  ? "Your discount was approved. " +
+                      (review.decision_note?.match(
+                        /^Revised price [^\n]+/,
+                      )?.[0] || "")
+                  : "We can offer the listed price only.",
+              );
+              finish(review.id);
+              if (narrow) setTab("");
+              input.current?.focus();
+            }}
+          >
+            Prepare decision reply
+          </button>
+        )}
+      {error && !panel && <p role="alert">{error}</p>}
+    </div>
+  );
   return (
     <>
       <section className="conversation">
@@ -891,28 +1338,44 @@ function ThreadView({
           >
             <ArrowLeft />
           </button>
-          <button className="chatName" onClick={() => open("Customer details")}>
+          <button className="chatName" onClick={() => setTab("Customer")}>
             <Avatar thread={t} />
             <span>
               <strong>{nameOf(t)}</strong>
               <small>
-                {automation(setup, t)}{" "}
-                {human && t.human_until
-                  ? " · until " + when(t.human_until)
-                  : ""}
+                {temporary && t.needs_response
+                  ? "Reply needed"
+                  : temporary && blockers
+                    ? "Decision or action pending"
+                    : temporary && t.resume_at
+                      ? left > 0
+                        ? "Handback in " + left + " min"
+                        : "Checking handback"
+                      : takeover
+                        ? own
+                          ? "Handled by you"
+                          : "Handled by " +
+                            (data?.staff?.find((s) => s.id === takeover)
+                              ?.name || "staff")
+                        : "WhatsApp"}
               </small>
             </span>
           </button>
-          {(!human ||
-            (setup.owner && !pending.some((r) => r.kind !== "follow_up"))) && (
-            <button
-              className="take"
-              disabled={busy}
-              onClick={() => mode(human ? "autopilot" : "human_only")}
-            >
-              {human ? "Resume Autopilot" : "Human review"}
-            </button>
-          )}
+          <button
+            className={"nvMode " + (takeover ? "blue" : human ? "amber" : "")}
+            onClick={() => open("Conversation control")}
+          >
+            <i />
+            {automation(setup, t)} ⌄
+          </button>
+          <button
+            className="nvReview"
+            aria-label="Open review"
+            onClick={() => setTab(tab === "Review" ? "" : "Review")}
+          >
+            <ClipboardCheck size={17} />
+            {pending.length || ""}
+          </button>
           <button
             className="square noteIcon"
             aria-label={"Staff notes, " + notes.length}
@@ -927,128 +1390,12 @@ function ThreadView({
             aria-label="Customer details"
             title="Customer details"
             onClick={() => {
-              if (matchMedia("(min-width:1280px)").matches) hide(!hidden);
-              else open("Customer details");
+              setTab(tab === "Customer" ? "" : "Customer");
             }}
           >
             <PanelRight />
           </button>
         </div>
-        <ReviewPanel
-          setup={setup}
-          thread={id}
-          all={all}
-          staff={data?.staff || []}
-          selected={review}
-          select={selectReview}
-          refresh={refresh}
-          summary={summary}
-          sourceVisible={messages.some(
-            (message) => message.id === review?.source_id,
-          )}
-        />
-        {!!data?.requests?.some((x) => x.conversation_id === id) && (
-          <details className="nrRequests" key={id}>
-            <summary>
-              Approvals & documents ·{" "}
-              {
-                data.requests.filter(
-                  (x) => x.state === "pending" && x.conversation_id === id,
-                ).length
-              }{" "}
-              pending
-            </summary>
-            {data.requests
-              .filter((x) => x.conversation_id === id)
-              .map((row) => {
-                const p = row.proposal;
-                const doc = ["quote", "bill"].includes(p.kind)
-                  ? documentText(p)
-                  : "";
-                return (
-                  <section key={row.id}>
-                    <strong>
-                      {p.kind} · {row.state}
-                    </strong>
-                    <small>
-                      {new Date(row.created_at).toLocaleString()} ·{" "}
-                      {row.id.slice(0, 8)}
-                    </small>
-                    {doc ? (
-                      <p style={{ whiteSpace: "pre-line" }}>{doc}</p>
-                    ) : (
-                      <p>
-                        {p.name}{" "}
-                        {p.total
-                          ? p.currency +
-                            " " +
-                            (p.total / 100).toLocaleString("en-IN")
-                          : "Review the customer’s message before proceeding."}
-                      </p>
-                    )}
-                    {row.state === "pending" && setup.owner && (
-                      <>
-                        <small>
-                          Review only. This will not send a message, charge
-                          money or confirm a booking.
-                        </small>
-                        <div className="actions">
-                          {["approved", "declined"].map((d) => (
-                            <button
-                              key={d}
-                              className={
-                                "btn small " +
-                                (d === "declined" ? "secondary" : "")
-                              }
-                              disabled={busy}
-                              onClick={async () => {
-                                if (
-                                  !confirm(
-                                    (d === "approved" ? "Approve" : "Decline") +
-                                      " this " +
-                                      p.kind +
-                                      " request?",
-                                  )
-                                )
-                                  return;
-                                wait(true);
-                                try {
-                                  await action("decide", {
-                                    request: row.id,
-                                    decision: d,
-                                  });
-                                  refresh();
-                                } catch (e) {
-                                  warn(issue(e));
-                                } finally {
-                                  wait(false);
-                                }
-                              }}
-                            >
-                              {d === "approved" ? "Approve" : "Decline"}
-                            </button>
-                          ))}
-                        </div>
-                      </>
-                    )}
-                    {row.state === "approved" && doc && (
-                      <button
-                        className="link"
-                        onClick={() => {
-                          if (!reply || confirm("Replace the current draft?")) {
-                            draft(doc + "\nReference " + row.id.slice(0, 8));
-                            input.current?.focus();
-                          }
-                        }}
-                      >
-                        Insert in reply
-                      </button>
-                    )}
-                  </section>
-                );
-              })}
-          </details>
-        )}
         <div
           ref={scroll}
           className="timeline"
@@ -1088,11 +1435,14 @@ function ThreadView({
                   {!other && !group && (
                     <small className="sender">
                       {m.sender_type === "ai"
-                        ? (setup.local ? "Local assistant" : "Novera AI")
-                        : setup.local && m.sender_type === "system" ? "Business update"
-                        : m.source === "mobile_app_echo"
-                          ? "WhatsApp Business app"
-                          : "Team"}
+                        ? setup.local
+                          ? "Local assistant"
+                          : "Novera AI"
+                        : setup.local && m.sender_type === "system"
+                          ? "Business update"
+                          : m.source === "mobile_app_echo"
+                            ? "WhatsApp Business app"
+                            : "Team"}
                     </small>
                   )}
                   <article className={"bubble " + (group ? "grouped" : "")}>
@@ -1111,9 +1461,21 @@ function ThreadView({
                         <MapPin size={15} /> View location
                       </a>
                     )}
-                    {(!m.media || !/^\[\w+\]$/.test(m.body)) && (
-                      <div>{preview(m.body)}</div>
-                    )}
+                    {(!m.media || !/^\[\w+\]$/.test(m.body)) &&
+                      (/^(Revised quotation|Quotation|Pro forma bill)\b/i.test(
+                        m.body || "",
+                      ) && !other ? (
+                        <details className="nvDocument">
+                          <summary>
+                            <FileText size={18} /> {m.body.split("\n")[0]}
+                            <strong>{m.body.split("\n")[1]}</strong>
+                            <small>View document</small>
+                          </summary>
+                          <div>{m.body}</div>
+                        </details>
+                      ) : (
+                        <div>{preview(m.body)}</div>
+                      ))}
                     {!m.media &&
                       ["image", "audio", "video", "document"].includes(
                         m.message_type,
@@ -1156,7 +1518,17 @@ function ThreadView({
           </button>
         )}
         <div className="composeArea">
-          {cannotReply ? (
+          {finalize && finalize === replyReview?.id && (
+            <small>
+              Sending this reply will close the discount request.{" "}
+              <button onClick={() => finish("")}>Keep open</button>
+            </small>
+          )}
+          {takeover && !own ? (
+            <p className="rvError">
+              Staff takeover active. Only the holder can reply.
+            </p>
+          ) : cannotReply ? (
             <p className="rvError">
               {review?.state === "resolved"
                 ? "This review is resolved. Reopen it or choose another active request."
@@ -1281,28 +1653,30 @@ function ThreadView({
           ) : (
             <div className="windowClosed">
               {connected ? "Reply window closed" : "WhatsApp disconnected"}{" "}
-              {connected && (
-                setup.local ? <a href="/whatsapp-demo" target="_blank" rel="noopener">Reopen with a customer message</a> : <button onClick={() => open("Templates")}>Use template</button>
-              )}
+              {connected &&
+                (setup.local ? (
+                  <a href="/whatsapp-demo" target="_blank" rel="noopener">
+                    Reopen with a customer message
+                  </a>
+                ) : (
+                  <button onClick={() => open("Templates")}>
+                    Use template
+                  </button>
+                ))}
             </div>
           )}
         </div>
       </section>
-      {!hidden && (
-        <aside className="customerColumn">
-          <div className="paneHead">
-            <strong>Customer details</strong>
-            <button
-              className="square"
-              aria-label="Hide details"
-              onClick={() => hide(true)}
-            >
-              <X />
-            </button>
-          </div>
-          {details}
-        </aside>
-      )}
+      {tab &&
+        (narrow ? (
+          <Slide title={nameOf(t)} close={() => setTab("")}>
+            {workspace}
+          </Slide>
+        ) : (
+          <aside className="nvDrawer" aria-label="Conversation workspace">
+            {workspace}
+          </aside>
+        ))}
       {panel && (
         <Slide key={panel} title={panel} close={close}>
           {error && (
@@ -1310,7 +1684,90 @@ function ThreadView({
               {error}
             </p>
           )}
-          {panel === "Customer details" ? (
+          {panel === "Conversation control" ? (
+            <div className="nvControls">
+              <p>Choose who replies to {nameOf(t)}.</p>
+              {[
+                [
+                  "autopilot",
+                  "Autopilot",
+                  "AI handles eligible messages.",
+                  !human ||
+                    !setup.allowAutopilot ||
+                    (!manager && !own) ||
+                    !!t.needs_response ||
+                    pending.some((r) => r.kind !== "follow_up"),
+                ],
+                [
+                  "review",
+                  "Staff review",
+                  "Temporary assistance. Hand back after " +
+                    (data?.settings?.minutes || 15) +
+                    " minutes without outstanding work.",
+                  temporary || (!!takeover && !manager && !own),
+                ],
+                [
+                  "takeover",
+                  "Staff takeover",
+                  "Only the takeover holder can reply. Manually release to restart automation.",
+                  own || (!manager && (!data?.settings?.agents || !!takeover)),
+                ],
+              ].map(([k, title, description, disabled]) => (
+                <button
+                  key={String(k)}
+                  disabled={busy || !!disabled}
+                  onClick={() => mode(String(k))}
+                >
+                  <b>{title}</b>
+                  <small>{description}</small>
+                </button>
+              ))}
+              {setup.owner && (
+                <form
+                  className="rvForm"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const f = new FormData(e.currentTarget);
+                    void task(async () => {
+                      await action("control", {
+                        value: "policy",
+                        minutes: Number(f.get("minutes")),
+                        agents: f.has("agents"),
+                      });
+                      close();
+                      refresh();
+                    });
+                  }}
+                >
+                  <h3>Workspace defaults</h3>
+                  <label>
+                    Handback delay in minutes
+                    <input
+                      type="number"
+                      name="minutes"
+                      min="2"
+                      max="1440"
+                      required
+                      defaultValue={data?.settings?.minutes || 15}
+                    />
+                  </label>
+                  {setup.hasTeam && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        name="agents"
+                        defaultChecked={data?.settings?.agents}
+                      />{" "}
+                      Allow assigned agents to take over
+                    </label>
+                  )}
+                  <button className="btn" disabled={busy}>
+                    Save settings
+                  </button>
+                </form>
+              )}
+            </div>
+          ) : panel === "Customer details" ? (
             details
           ) : panel === "Staff notes" ? (
             <div className="stack">

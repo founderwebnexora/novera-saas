@@ -431,7 +431,37 @@ export function RuleStudio({
                     onChange={(e) => edit({ currency: e.target.value.toUpperCase() })}
                   />
                 </label>
-                {r.quotes && limit('quoteLimit', 'Automatic quote limit')}
+                {r.quotes && (
+                  <>
+                    <label>
+                      Quotation policy
+                      <select
+                        value={r.quoteLimit === 1000000000 ? 'auto' : r.quoteLimit ? 'limited' : 'review'}
+                        onChange={(e) =>
+                          edit({
+                            quoteLimit:
+                              e.target.value === 'review'
+                                ? 0
+                                : e.target.value === 'auto'
+                                  ? 1000000000
+                                  : 10000,
+                          })
+                        }
+                      >
+                        <option value="review">Always ask the owner</option>
+                        <option value="limited">Automatic up to a limit</option>
+                        <option value="auto">Automatic at verified catalogue prices</option>
+                      </select>
+                    </label>
+                    {r.quoteLimit > 0 && r.quoteLimit < 1000000000
+                      ? limit('quoteLimit', 'Automatic quote limit')
+                      : null}
+                    <small>
+                      Discounts and exceptions require review. Automatic quotes are capped at 1 billion
+                      currency units. Turn off Generate quotations to disable.
+                    </small>
+                  </>
+                )}
                 {v.goals.includes(capabilities[4]) && limit('orderLimit', 'Order intake limit')}
                 <small>
                   Enter whole currency units. Zero, unknown totals and other currencies require review. Limits

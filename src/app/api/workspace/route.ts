@@ -88,9 +88,17 @@ export const POST = endpoint(async ({ user, b, db }) => {
   const m = await member(db, user, t);
   const manage = ['owner', 'admin'].includes(m.role);
   if (
-    ['requests', 'readThread', 'threadInfo', 'summary', 'assist', 'mode', 'stage', 'suggestion'].includes(
-      action,
-    )
+    [
+      'requests',
+      'readThread',
+      'threadInfo',
+      'summary',
+      'assist',
+      'control',
+      'mode',
+      'stage',
+      'suggestion',
+    ].includes(action)
   )
     await checkThread(db, t, m.id, b.id);
   if (['report', 'calendar'].includes(action)) requireThat(manage || m.supervisor);
@@ -323,18 +331,16 @@ export const POST = endpoint(async ({ user, b, db }) => {
         400,
       );
       await read(
-        db
-          .from('team_invitations')
-          .upsert(
-            {
-              tenant_id: t,
-              email,
-              role: 'agent',
-              supervisor: b.role === 'supervisor',
-              expires_at: new Date(Date.now() + 604800000),
-            },
-            { onConflict: 'tenant_id,email' },
-          ),
+        db.from('team_invitations').upsert(
+          {
+            tenant_id: t,
+            email,
+            role: 'agent',
+            supervisor: b.role === 'supervisor',
+            expires_at: new Date(Date.now() + 604800000),
+          },
+          { onConflict: 'tenant_id,email' },
+        ),
       );
     } else if (action === 'remove') {
       await read(
@@ -347,14 +353,12 @@ export const POST = endpoint(async ({ user, b, db }) => {
       return;
     } else await read(db.from('team_invitations').delete().eq('id', uuid(b.id)).eq('tenant_id', t));
     await read(
-      db
-        .from('customer_events')
-        .insert({
-          tenant_id: t,
-          actor_id: m.id,
-          event: action,
-          details: action === 'invite' ? { role: b.role, email: clean(b.email, 160) } : { invite: b.id },
-        }),
+      db.from('customer_events').insert({
+        tenant_id: t,
+        actor_id: m.id,
+        event: action,
+        details: action === 'invite' ? { role: b.role, email: clean(b.email, 160) } : { invite: b.id },
+      }),
     );
     await audit();
     return;
@@ -401,6 +405,30 @@ export const POST = endpoint(async ({ user, b, db }) => {
         .insert({ tenant_id: t, actor: user.id, action, entity_type: 'assistant', details: patch }),
     );
     return;
+  }
+  if (action === 'control') {
+    requireThat(['review', 'takeover', 'autopilot', 'policy'].includes(b.value));
+    if (b.value === 'autopilot') requireThat(autopilotEnabled());
+    const cmd = {
+      thread: uuid(b.id),
+      value: b.value,
+      version: b.version,
+      minutes: b.minutes,
+      agents: b.agents === true,
+    };
+    const { error } = await db.rpc('chat_control', { workspace: t, account: user.id, cmd });
+    if (error)
+      fail(
+        error.message === 'Review reassignment required'
+          ? 'Assign the open requests to yourself before taking over.'
+          : error.message === 'Review blocked'
+            ? 'Reply and finish open requests before resuming. Check automation settings and consent.'
+            : error.message === 'Access denied'
+              ? 'You do not have permission to change this chat.'
+              : 'Control changed. Refresh and try again.',
+        409,
+      );
+    return { ok: true };
   }
   if (action === 'enableAllChats' || (action === 'mode' && b.value === 'autopilot')) {
     requireThat(m.role === 'owner' && autopilotEnabled());

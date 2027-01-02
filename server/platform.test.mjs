@@ -325,6 +325,7 @@ try {
   await assert.rejects(one('select * from claim_reply()'), /permission denied/);
   await db.exec('reset role');
   await db.exec(readFileSync('supabase/migrations/20270101090000_customer_reviews.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20270102022952_conversation_controls.sql', 'utf8'));
   await (await import('./reviews.test.mjs')).testReviews(db, make);
   console.log('Passed schema, ownership, role grants, foreign keys, RLS and single-claim queue checks');
 } catch (e) {

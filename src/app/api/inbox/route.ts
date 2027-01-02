@@ -80,7 +80,7 @@ export async function GET(request: Request) {
   const { data: conversations, error: conversationError } = await admin
     .from("conversations")
     .select(
-      "id,mode,lead_stage,assigned_member_id,last_message_preview,last_message_at,service_window_expires_at,unread_count,needs_response,contacts(id,created_at,full_name,wa_id,email,tags,ai_summary),human_until",
+      "id,mode,lead_stage,assigned_member_id,last_message_preview,last_message_at,service_window_expires_at,unread_count,needs_response,contacts(id,created_at,full_name,wa_id,email,tags,ai_summary),human_until,resume_at,takeover_by,control_version",
     )
     .eq("tenant_id", tenantId)
     .in("id", ids)
@@ -159,6 +159,8 @@ export async function GET(request: Request) {
     );
   return NextResponse.json({
     pending: queue.data?.map((r) => r.conversation_id) ?? [],
+    activity: reviews.data?.activity,
+    settings: reviews.data?.settings,
     reviews: reviews.data?.reviews ?? [],
     staff: reviews.data?.staff ?? [],
     requests: requests?.filter((r) => r.conversation_id === selected),

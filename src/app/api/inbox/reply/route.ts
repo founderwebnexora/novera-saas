@@ -26,6 +26,7 @@ export async function POST(request: Request) {
     reviewId?: string;
     revision?: number;
     seenId?: string;
+    completeDecision?: boolean;
   };
   try {
     if (request.headers.get('content-type')?.startsWith('multipart/form-data')) {
@@ -167,6 +168,7 @@ export async function POST(request: Request) {
       message_type: kind,
       body: preview,
       metadata: {
+        complete_decision: input.completeDecision === true,
         seen_id: input.seenId || null,
         ...(attachment ? { media_id: attachment.id, filename: attachment.filename } : {}),
         ...(input.reviewId ? { review_id: input.reviewId, review_version: input.revision } : {}),

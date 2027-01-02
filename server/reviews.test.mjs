@@ -223,6 +223,61 @@ export async function testReviews(db, make) {
     (await list(u, 'team')).staff.find((x) => x.id === owner).name,
   );
   assert.ok((await list(u, 'resolved')).rows.some((r) => r.id === proposal.id));
+  const testChat = (await call(u, { action: 'add', phone: '4470023222', note: 'Control test' })).thread;
+  const controlState = () =>
+    one('select mode,control_version,takeover_by,resume_at from conversations where id=$1', [testChat]);
+  const switchTo = async (value, actor = u, extra = {}) =>
+    one('select chat_control($1,$2,$3)', [
+      t,
+      actor,
+      { value, thread: testChat, version: (await controlState()).control_version, ...extra },
+    ]);
+  const expire = async () => {
+    await one("update conversations set resume_at=now()-interval '1 minute' where id=$1", [testChat]);
+    await one('select review_tick()');
+  };
+  await assert.rejects(switchTo('policy', s.user, { minutes: 5, agents: true }), /Access denied/);
+  await assert.rejects(switchTo('takeover', b.user), /Access denied/);
+  await switchTo('policy', u, { minutes: 7, agents: false });
+  await switchTo('takeover');
+  await assert.rejects(switchTo('review', u, { version: 0 }), /changed/);
+  await expire();
+  assert.equal((await controlState()).takeover_by, owner);
+  await switchTo('review');
+  assert.ok((await controlState()).resume_at);
+  await expire();
+  assert.equal((await controlState()).mode, 'autopilot');
+  await one(
+    "insert into messages(tenant_id,conversation_id,sender_member_id,sender_type,body,message_type,delivery_status) values ($1,$2,$3,'human','hi','text','queued')",
+    [t, testChat, owner],
+  );
+  assert.equal((await controlState()).mode, 'human_only');
+  await one("update messages set delivery_status='sent' where conversation_id=$1", [testChat]);
+  assert.ok((await controlState()).resume_at);
+  await inbound('4470023222', 'Final discount');
+  assert.deepEqual(
+    (await list(u, 'thread', testChat)).reviews.map((r) => r.kind),
+    ['discount'],
+  );
+  assert.ok((await list(u, 'reviewing')).rows.some((r) => r.id === testChat));
+  await expire();
+  assert.equal((await controlState()).mode, 'human_only');
+  await assert.rejects(switchTo('autopilot'), /blocked/);
+  await call(u, {
+    action: 'create',
+    thread: testChat,
+    kind: 'follow_up',
+    note: 'Check next week',
+    until: new Date(Date.now() + 86400000).toISOString(),
+  });
+  assert.ok((await list(u, 'follow_up')).rows.some((r) => r.conversation_id === testChat));
+  assert.equal(
+    ((await list(u, 'waiting')).rows || []).some((r) => r.kind === 'follow_up'),
+    false,
+  );
+  console.log(
+    'Conversation control, takeover, direct reply, safe expiry, negotiation and queue separation passed',
+  );
   await one(
     "insert into contacts(tenant_id,wa_id,full_name) select $1, '500000'||n,'Test '||n from generate_series(1,510) n",
     [t],
