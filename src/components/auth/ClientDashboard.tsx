@@ -1,15 +1,10 @@
 "use client";
 
+import { Customers, TeamPage, useReviews } from "./Reviews";
 import { Availability } from "./Availability";
 import { Inbox, Slide, automation } from "./Inbox";
 import { Logo, ThemeSwitch } from "../Site";
-import {
-  Settings,
-  Calendar,
-  Pipeline,
-  Analytics,
-  ServiceList,
-} from "./Modules";
+import { Settings, Calendar, Analytics, ServiceList } from "./Modules";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
@@ -26,7 +21,8 @@ import {
   ChevronDown,
   MessageSquareText,
   Settings2,
-  Target,
+  UsersRound,
+  ContactRound,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import type { DashboardPage } from "./AuthGate";
@@ -38,11 +34,12 @@ const defaults: Array<{
   icon: typeof MessageSquareText;
 }> = [
   { id: "inbox", label: "Inbox", href: "/inbox", icon: MessageSquareText },
+  { id: "leads", label: "Customers", href: "/customers", icon: ContactRound },
   { id: "catalogue", label: "Catalogue", href: "/catalogue", icon: BookOpen },
-  { id: "leads", label: "Leads", href: "/leads", icon: Target },
   { id: "bookings", label: "Bookings", href: "/bookings", icon: CalendarDays },
-  { id: "settings", label: "Settings", href: "/settings", icon: Settings2 },
+  { id: "team", label: "Team", href: "/team", icon: UsersRound },
   { id: "analytics", label: "Analytics", href: "/analytics", icon: BarChart3 },
+  { id: "settings", label: "Settings", href: "/settings", icon: Settings2 },
 ];
 
 export function ClientDashboard({
@@ -58,31 +55,37 @@ export function ClientDashboard({
   page: DashboardPage;
   onManageWhatsApp: () => void;
 }) {
-  const NAV = defaults.map((item) => {
-    const specialty: Record<string, string[]> = {
-      Clinic: ["Patients", "Services", "Appointments"],
-      Restaurant: ["Customers", "Menu", "Reservations"],
-      Services: ["Leads", "Services", "Consultations"],
-      Education: ["Students", "Courses", "Sessions"],
-    };
-    const labels = specialty[setup.business.industry] || [
-      "Customers",
-      "Catalogue",
-      "Bookings",
-    ];
-    return {
-      ...item,
-      href: "/app/" + (item.id === "leads" ? "customers" : item.id),
-      label:
-        (
-          {
-            leads: labels[0],
-            catalogue: labels[1],
-            bookings: labels[2],
-          } as Record<string, string>
-        )[item.id] || item.label,
-    };
-  });
+  const NAV = defaults
+    .filter(
+      ({ id }) =>
+        (id !== "team" || setup.hasTeam) &&
+        (!["bookings", "analytics"].includes(id) || setup.supervisor),
+    )
+    .map((item) => {
+      const specialty: Record<string, string[]> = {
+        Clinic: ["Patients", "Services", "Appointments"],
+        Restaurant: ["Customers", "Menu", "Reservations"],
+        Services: ["Leads", "Services", "Consultations"],
+        Education: ["Students", "Courses", "Sessions"],
+      };
+      const labels = specialty[setup.business.industry] || [
+        "Customers",
+        "Catalogue",
+        "Bookings",
+      ];
+      return {
+        ...item,
+        href: "/app/" + (item.id === "leads" ? "customers" : item.id),
+        label:
+          (
+            {
+              leads: "Customers",
+              catalogue: labels[1],
+              bookings: labels[2],
+            } as Record<string, string>
+          )[item.id] || item.label,
+      };
+    });
   const title = NAV.find((x) => x.id === page)?.label || "Inbox";
   const [wide, expand] = useState(false);
   const [drawer, show] = useState("");
@@ -108,6 +111,7 @@ export function ClientDashboard({
       document.documentElement.style.removeProperty("--chatHeight");
     };
   }, [reading]);
+  const { badge, notice } = useReviews(tenantId);
   const links = NAV.map(({ icon: Icon, id, href, label }) => (
     <Link
       key={id}
@@ -118,6 +122,7 @@ export function ClientDashboard({
     >
       <Icon size={19} />
       <span>{label}</span>
+      {id === "leads" && badge}
     </Link>
   ));
   return (
@@ -140,6 +145,7 @@ export function ClientDashboard({
           <ChevronsUpDown size={15} />
         </Link>
         <span className="grow" />
+        {page !== "leads" && notice}
         <Link href="/app/settings" className="waLink">
           <i className={connected ? "lit" : ""} />
           {connected ? "WhatsApp connected" : "Connect WhatsApp"}
@@ -195,9 +201,15 @@ export function ClientDashboard({
           />
         ) : (
           <section className="modulePage">
-            {page !== "settings" && <h1>{title}</h1>}
+            {!["settings", "leads", "team"].includes(page) && <h1>{title}</h1>}
             {setup.legacy && <p role="status">Workspace update pending.</p>}
-            {page === "analytics" ? (
+            {page === "leads" ? (
+              <Customers setup={currentSetup} />
+            ) : page === "team" ? (
+              <TeamPage setup={currentSetup} />
+            ) : !NAV.some((x) => x.id === page) ? (
+              <p>Access restricted.</p>
+            ) : page === "analytics" ? (
               <Analytics tenantId={tenantId} />
             ) : page === "settings" ? (
               <Settings
@@ -308,15 +320,6 @@ function WorkspaceModule({
           .eq("tenant_id", tenantId)
           .order("name")
           .limit(1000);
-      if (page === "leads")
-        query = supabase
-          .from("conversations")
-          .select(
-            "id,lead_score,lead_priority,lead_stage,qualification_data,qualification_reason,needs_response,last_message_preview,last_message_at,contacts(full_name,wa_id,tags,ai_summary)",
-          )
-          .eq("tenant_id", tenantId)
-          .order("last_message_at", { ascending: false })
-          .limit(200);
 
       if (query) {
         const { data, error: queryError } = await query;
@@ -344,8 +347,6 @@ function WorkspaceModule({
         </Panel>
       ) : page === "catalogue" ? (
         <CatalogueModule rows={rows} tenantId={tenantId} />
-      ) : page === "leads" ? (
-        <Pipeline tenantId={tenantId} rows={rows} />
       ) : null}
     </section>
   );

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { clean, endpoint, read, requireThat, quota } from '../../../lib/backend.ts';
-import { previewProfile } from '../../../lib/sales-preview.ts';
+import { previewProfile, lines, distinctOffers } from '../../../lib/sales-preview.ts';
 import { demoChat, demoHistory } from '../../../lib/demo-chat.ts';
 export const POST = endpoint(async ({ db, b }) => {
   const token = clean(b.token, 80);
@@ -29,10 +29,16 @@ export const POST = endpoint(async ({ db, b }) => {
     410,
   );
   const brief = row.settings;
-  if (b.action === 'open') return { name: brief.name, location: brief.location, expires: row.expires_at };
+  if (b.action === 'open')
+    return {
+      name: brief.name,
+      location: brief.location,
+      expires: row.expires_at,
+      offers: [...lines(brief.items), ...distinctOffers(brief.items, brief.profile?.offers)],
+    };
   const question = clean(b.question, 500);
   requireThat(question, 'Enter a question.', 400);
-  await quota(db, 'preview-chat:' + key, 15, 900);
+  await quota(db, 'preview-chat:' + key, 90, 60);
   return demoChat(
     db,
     'preview:' + row.rep,

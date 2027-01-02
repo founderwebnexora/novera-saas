@@ -323,6 +323,9 @@ try {
   for (const table of ['messages', 'conversations', 'tenants', 'usage_events'])
     await assert.rejects(one('delete from ' + table), /permission denied/);
   await assert.rejects(one('select * from claim_reply()'), /permission denied/);
+  await db.exec('reset role');
+  await db.exec(readFileSync('supabase/migrations/20270101090000_customer_reviews.sql', 'utf8'));
+  await (await import('./reviews.test.mjs')).testReviews(db, make);
   console.log('Passed schema, ownership, role grants, foreign keys, RLS and single-claim queue checks');
 } catch (e) {
   console.error(e.stack?.split('\n').slice(-3));

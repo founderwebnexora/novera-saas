@@ -27,10 +27,16 @@ export async function GET(request: Request) {
     if (!m) return denied();
     const { data: message } = await db
       .from('messages')
-      .select('metadata')
+      .select('metadata,conversation_id')
       .eq('tenant_id', tenant)
       .eq('id', id)
       .maybeSingle();
+    if (
+      !message ||
+      !(await db.rpc('can_handle', { workspace: tenant, member_id: m.id, thread: message.conversation_id }))
+        .data
+    )
+      return denied();
     const media = message?.metadata?.media_id;
     if (!media || !/^\d{1,32}$/.test(media)) return denied();
     const { data: r } = await db

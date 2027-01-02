@@ -1,0 +1,458 @@
+.desk :is(.sideRail nav, .phoneNav) a {
+  position: relative;
+}
+.desk .rvBadge,
+.rvCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 100px;
+  min-width: 20px;
+  height: 20px;
+  font: 600 11px/1 system-ui;
+  padding: 0 6px;
+  background: var(--selected);
+  color: var(--accent);
+}
+.desk .rvBadge {
+  position: absolute;
+  right: 2px;
+  top: 0;
+  background: var(--primary);
+  color: var(--contrast);
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+}
+.desk.expanded .sideRail .rvBadge {
+  position: static;
+  margin-left: auto;
+}
+.rvPage {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: var(--type-body);
+  padding-bottom: 35px;
+}
+.rvBox {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.rvHeading,
+.rvBox header,
+.rvActions,
+.rvToolbar,
+.rvMember,
+.rvHistoryLink,
+.rvSearch,
+.rvPerson button,
+.rvPerson a,
+.rvTabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rvHeading,
+.rvHistoryLink,
+.rvToolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.rvBox header,
+.rvActions,
+.rvMember,
+.rvTabs {
+  flex-wrap: wrap;
+}
+.rvBox header {
+  background: var(--wash);
+  padding: 14px 18px;
+}
+.rvBox header > svg,
+.rvPerson a,
+.rvHistoryLink,
+.rvRow > svg,
+.rvActions a {
+  color: var(--accent);
+}
+.rvSpacer {
+  flex: 1;
+}
+.desk .rvHeading h1,
+.desk .rvBox header h2,
+.rvReview p,
+.rvForm p,
+.rvHistory p {
+  margin: 0;
+}
+.desk .rvBox header h2 {
+  font-size: 15px;
+}
+.rvPage small,
+.rvForm small,
+.rvReview small,
+.rvHistory small,
+.rvHistory summary {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.rvRow,
+.rvPerson {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, auto) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 18px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+}
+.rvRow {
+  grid-template-columns: 38px minmax(0, 1fr) minmax(145px, auto) 18px;
+}
+.rvRow:hover,
+.rvPerson:hover {
+  background: var(--wash);
+}
+.rvPerson button {
+  min-width: 0;
+  text-align: left;
+  font-size: inherit;
+}
+.rvFace {
+  width: 38px;
+  height: 38px;
+  background: var(--selected);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--accent);
+  border-radius: 50%;
+  flex: none;
+}
+.rvCopy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.rvCopy > * {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.rvStatus {
+  text-align: right;
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+}
+.rvPill,
+.rvHot {
+  padding: 3px 9px;
+  border-radius: 12px;
+  background: var(--selected);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 12px;
+}
+.rvHot {
+  background: color-mix(in srgb, var(--danger) 10%, var(--panel));
+  color: var(--danger);
+}
+.rvEmpty,
+.rvError,
+.rvBox footer,
+.rvMember,
+.rvBox .rvForm,
+.rvHistory > div {
+  padding: 16px 18px;
+}
+.rvError,
+.rvForm [role='alert'] {
+  color: var(--danger);
+}
+.rvMember,
+.rvHistory > div,
+.rvBox footer {
+  border-top: 1px solid var(--line);
+}
+.rvMember > div,
+.rvHistory,
+.rvReviewBody {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rvForm,
+.rvForm label,
+.rvReviewBody {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  line-height: 1.5;
+}
+.rvForm label {
+  gap: 6px;
+  font-weight: 550;
+}
+.rvForm :is(input, select, textarea),
+.rvMember select,
+.rvReview select,
+.rvSearch {
+  background: var(--wash);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--ink);
+  max-width: 100%;
+}
+.rvForm :is(input, textarea, select) {
+  width: 100%;
+}
+.rvFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 12px;
+}
+.rvSearch {
+  width: min(100%, 320px);
+}
+.desk .rvSearch input {
+  min-width: 0;
+  background: none;
+  padding: 0;
+  border: none;
+  flex: 1;
+}
+.rvTabs {
+  gap: 4px;
+}
+.rvTabs button,
+.rvActions button,
+.rvBox header .link,
+.rvPerson a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.rvTabs button,
+.rvActions button {
+  padding: 8px 11px;
+  border-radius: 9px;
+  color: var(--muted);
+}
+.rvTabs button[aria-pressed='true'],
+.rvActions button {
+  color: var(--accent);
+  background: var(--selected);
+}
+.rvReview {
+  max-height: 34%;
+  flex: none;
+  overflow: auto;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.rvHistory summary {
+  cursor: pointer;
+}
+.rvCaseHeading,
+.rvCaseMeta {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.rvCaseHeading {
+  padding: 12px 16px 0;
+  font-size: 14px;
+}
+.rvDecision,
+.rvCaseMeta,
+.rvVerdict {
+  color: var(--muted);
+  font-size: 12px;
+}
+.rvDecision {
+  background: var(--wash);
+  padding: 4px 9px;
+  border-radius: 16px;
+}
+.rvCaseMeta b,
+.rvVerdict b {
+  color: var(--ink);
+}
+.rvCaseMeta .rvLate {
+  color: var(--danger);
+}
+.rvReview .rvActions {
+  gap: 6px;
+}
+.rvReview .rvActions button {
+  padding: 7px 10px;
+  background: var(--wash);
+  color: var(--ink);
+}
+.rvReview .rvActions button.rvPrimary {
+  background: var(--primary);
+  color: var(--panel);
+}
+.rvExtra {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.rvReview:has(.rvExtra) {
+  max-height: 48%;
+}
+.rvReviewBody {
+  padding: 10px 16px;
+  gap: 8px;
+}
+.rvReview blockquote {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--accent);
+}
+.timeline [data-trigger='true'] .bubble {
+  border-left: 3px solid var(--primary);
+}
+@media (max-width: 780px) {
+  .desk .phoneNav {
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  }
+  .rvRow,
+  .rvPerson {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px;
+    padding: 13px;
+  }
+  .rvRow > svg,
+  .rvPerson > a {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .rvStatus {
+    grid-column: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    text-align: left;
+    gap: 5px;
+  }
+  .rvStatus small,
+  .rvPill,
+  .rvHot {
+    font-size: 11px;
+  }
+  .rvFace {
+    display: none;
+  }
+  .rvPage {
+    gap: 14px;
+  }
+  .rvReview {
+    max-height: 30%;
+  }
+  .rvBox header {
+    padding: 12px;
+  }
+  .rvActions button,
+  .rvTabs button {
+    min-height: 40px;
+  }
+  .rvForm :is(input, textarea, select),
+  .rvMember select {
+    font-size: 16px;
+  }
+}
+@media (max-width: 480px) {
+  .desk .phoneNav:has(a:nth-child(7)) a span {
+    font-size: 10px;
+  }
+  .rvHeading h1 {
+    font-size: 18px;
+  }
+}
+.desk .rvNotice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  color: var(--accent);
+  background: var(--selected);
+  font-weight: 600;
+  font-size: 12px;
+}
+.rvViews {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.rvToolbar .rvSearch {
+  flex: 1;
+  min-width: min(190px, 100%);
+}
+.rvToolbar .rvTabs {
+  display: none;
+}
+@media (min-width: 1200px) {
+  .rvToolbar .rvCompact {
+    display: none;
+  }
+  .rvToolbar .rvTabs {
+    display: flex;
+  }
+}
+@media (max-width: 1000px) {
+  .rvNotice span {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  .desk .phoneNav {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .desk .phoneNav:has(a:nth-child(7)) {
+    grid-template-columns: 0.78fr 1.25fr 1.12fr 1.1fr 0.76fr 1.05fr 1fr;
+  }
+  .rvViews {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .rvToolbar .rvSearch {
+    min-width: 130px;
+  }
+  .rvToolbar .rvSearch input {
+    font-size: 16px;
+  }
+  .rvMember > div {
+    flex: 1 1 70%;
+  }
+}
+@media (max-width: 360px) {
+  .desk .phoneNav:has(a:nth-child(7)) a span {
+    font-size: 9px;
+  }
+  .desk .rvNotice {
+    padding: 5px;
+  }
+}

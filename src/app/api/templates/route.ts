@@ -1,10 +1,11 @@
-import { clean, endpoint, member, read, requireThat, uuid, quota } from '../../../lib/backend';
+import { checkThread, clean, endpoint, member, read, requireThat, uuid, quota } from '../../../lib/backend';
 import { decryptTenantToken } from '../../../../server/crypto.ts';
 // Only approved text-only utility templates with positional body fields.
 export const POST = endpoint(async ({ db, user, b }) => {
   const t = b.tenantId,
     c = uuid(b.id);
   const m = await member(db, user, t);
+  await checkThread(db, t, m.id, c);
   const conversation = await read(
     db
       .from('conversations')
@@ -28,15 +29,13 @@ export const POST = endpoint(async ({ db, user, b }) => {
         .eq('id', conversation.contact_id),
     );
     await read(
-      db
-        .from('audit_logs')
-        .insert({
-          tenant_id: t,
-          entity_type: 'contact',
-          entity_id: conversation.contact_id,
-          actor: user.id,
-          action: b.revoke ? 'revoke_consent' : 'utility_consent',
-        }),
+      db.from('audit_logs').insert({
+        tenant_id: t,
+        entity_type: 'contact',
+        entity_id: conversation.contact_id,
+        actor: user.id,
+        action: b.revoke ? 'revoke_consent' : 'utility_consent',
+      }),
     );
     return;
   }
@@ -83,7 +82,13 @@ export const POST = endpoint(async ({ db, user, b }) => {
   );
   await quota(db, 'templates:' + t + ':' + c, 3);
   const body = item.text.replace(/{{(\d+)}}/g, (_: string, i: string) => b.values[Number(i) - 1]);
-  await read(db.from('conversations').update({ controls_changed: new Date().toISOString() }).eq('tenant_id', t).eq('id', c));
+  await read(
+    db
+      .from('conversations')
+      .update({ controls_changed: new Date().toISOString() })
+      .eq('tenant_id', t)
+      .eq('id', c),
+  );
   const msg = await read(
     db
       .from('messages')
@@ -94,10 +99,14 @@ export const POST = endpoint(async ({ db, user, b }) => {
         sender_member_id: m.id,
         source: 'web_dashboard',
         message_type: 'template',
+        metadata: {
+          seen_id: b.seenId ? uuid(b.seenId) : null,
+          ...(b.reviewId ? { review_id: uuid(b.reviewId), review_version: b.revision } : {}),
+        },
         body,
         delivery_status: 'queued',
       })
-      .select('id')
+      .select('id,created_at')
       .single(),
   );
   const r = await fetch(graph + link.phone_number_id + '/messages', {
@@ -116,7 +125,7 @@ export const POST = endpoint(async ({ db, user, b }) => {
       },
     }),
   });
-  const wamid = (await r.json()).messages?.[0]?.id;
+  const wamid = (r.ok && (await r.json()).messages?.[0]?.id) || undefined;
   await read(
     db
       .from('messages')
@@ -131,9 +140,10 @@ export const POST = endpoint(async ({ db, user, b }) => {
       .update({
         needs_response: false,
         last_message_preview: body.slice(0, 240),
-        last_message_at: new Date(),
+        last_message_at: msg.created_at,
       })
       .eq('tenant_id', t)
+      .lte('last_message_at', msg.created_at)
       .eq('id', c),
   );
 });

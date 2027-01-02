@@ -130,6 +130,7 @@ globalThis.fetch = async (source, init) => {
       ...b,
     });
   }
+  if (path === 'review_tick') return ok(0);
   if (path === 'claim_reply')
     return ok([
       {

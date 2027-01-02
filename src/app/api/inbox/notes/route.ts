@@ -40,6 +40,12 @@ export async function POST(request: Request) {
   if (!membership?.active || !['owner', 'admin', 'agent'].includes(membership.role)) {
     return NextResponse.json({ error: 'Workspace access is not allowed.' }, { status: 403 });
   }
+  if (
+    !(
+      await admin.rpc('can_handle', { workspace: tenantId, member_id: membership.id, thread: conversationId })
+    ).data
+  )
+    return NextResponse.json({ error: 'Conversation access changed.' }, { status: 403 });
   const { data: conversation } = await admin
     .from('conversations')
     .select('id')

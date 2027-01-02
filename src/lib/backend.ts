@@ -40,6 +40,9 @@ export function uuid(value: unknown) {
 export async function read<T>(query: PromiseLike<{ data: T; error: any }>): Promise<NonNullable<T>> {
   const { data, error } = await query;
   if (error) {
+    if (error.message === 'Access denied') fail();
+    if (error.code === 'P0001' && /review|assignment/i.test(error.message))
+      fail('Check the current review and assignment before replying.', 409);
     if (error.code === '23505') fail('This record already exists. Ask the owner to review it.', 409);
     if (error.message?.includes('Overlapping booking')) fail('That slot is already taken.', 409);
     if (error.code === 'PGRST205' || error.code === 'PGRST202' || error.code === '42P01')
@@ -59,7 +62,7 @@ export async function member(db: DB, user: User, id: string, roles = ['owner', '
   const m = await read(
     db
       .from('tenant_memberships')
-      .select('id,role,tenants!inner(status)')
+      .select('id,role,supervisor,tenants!inner(status)')
       .eq('tenant_id', uuid(id))
       .eq('user_id', user.id)
       .eq('active', true)
@@ -67,6 +70,12 @@ export async function member(db: DB, user: User, id: string, roles = ['owner', '
   );
   requireThat(m && roles.includes(m.role) && ['onboarding', 'active'].includes((m.tenants as any).status));
   return m;
+}
+export async function checkThread(db: DB, workspace: string, memberId: string, id: string) {
+  requireThat(
+    await read(db.rpc('can_handle', { workspace, member_id: memberId, thread: uuid(id) })),
+    'This conversation is not assigned to you.',
+  );
 }
 export async function staff(db: DB, user: User, request: Request) {
   const employee = await read(
@@ -117,7 +126,9 @@ export function endpoint(handler: (ctx: Context) => Promise<unknown>, isPublic =
           request.headers.get('x-real-ip') ||
           request.headers.get('x-forwarded-for')?.split(',')[0] ||
           'local';
-        await quota(db, new URL(request.url).pathname + ip, 24);
+        const path = new URL(request.url).pathname;
+        if (path === '/api/preview') await quota(db, path + ip, 40, 60);
+        else await quota(db, path + ip, 24);
       }
       const result = await handler({ request, db, user: user!, b });
       return Response.json(result ?? { ok: true });

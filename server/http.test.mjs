@@ -38,6 +38,7 @@ const pages = [
   'app/settings',
   'app/bookings',
   'app/customers',
+  'app/team',
   'app/analytics',
   'app/catalogue',
   'hq',
@@ -50,6 +51,6 @@ await check('/no-such-page', 404);
 await check('/api/inbox', 401);
 await check('/api/inbox/media', 401);
 await check('/api/catalogue/refresh', 401, true);
-for (const p of ['workspace', 'hq', 'worker', 'integrations/google', 'templates'])
+for (const p of ['workspace', 'reviews','hq', 'worker', 'integrations/google', 'templates'])
   await check('/api/' + p, 401, true);
-console.log('Passed ' + pages.length + ' page checks, unknown route and eight unauthenticated API checks.');
+console.log('Passed ' + pages.length + ' page checks, unknown route and nine unauthenticated API checks.');

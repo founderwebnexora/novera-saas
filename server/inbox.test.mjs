@@ -30,19 +30,26 @@ const token = 'fictional-whatsapp-token';
 const key = encryptTenantToken(token);
 let host = 'lookaside.fbsbx.com',
   downloads = 0,
-  metadata = 0;
+  metadata = 0,
+  assigned = false;
 globalThis.fetch = async (request, init) => {
   const url = new URL(request);
   const path = url.pathname.split('/').at(-1);
   const eq = (field, v) => url.searchParams.get(field) === 'eq.' + v;
   if (url.host === 'fixture.invalid') {
     if (path === 'user') return Response.json({ id: user });
+    if (path === 'can_handle') {
+      const body = JSON.parse(init.body);
+      return Response.json(assigned && body.workspace === t && body.member_id === user && body.thread === id);
+    }
     if (path === 'tenant_memberships')
       return Response.json(
         eq('tenant_id', t) && eq('user_id', user) && eq('active', 'true') ? [{ id: user }] : [],
       );
     if (path === 'messages')
-      return Response.json(eq('id', id) && eq('tenant_id', t) ? [{ metadata: { media_id: media } }] : []);
+      return Response.json(
+        eq('id', id) && eq('tenant_id', t) ? [{ conversation_id: id, metadata: { media_id: media } }] : [],
+      );
     if (path === 'whatsapp_integrations' && eq('tenant_id', t))
       return Response.json({
         phone_number_id: '23456',
@@ -77,6 +84,8 @@ const get = (tenant = t, message = id) =>
   );
 assert.equal((await get(randomUUID())).status, 404);
 assert.equal((await get(t, randomUUID())).status, 404);
+assert.equal((await get()).status, 404);
+assigned = true;
 assert.equal(metadata, 0);
 const ok = await get();
 assert.equal(ok.status, 200);

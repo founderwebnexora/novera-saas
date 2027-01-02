@@ -1,6 +1,6 @@
-import { supabase } from './supabase';
+import { dashboardSession } from './supabase';
 export async function api<T = any>(path: string, body: object = {}, publicCall = false): Promise<T> {
-  const token = publicCall ? null : (await supabase?.auth.getSession())?.data.session?.access_token;
+  const token = publicCall ? null : (await dashboardSession()).data.session?.access_token;
   if (!token && !publicCall) throw Error('Sign in again to continue.');
   const response = await fetch('/api/' + path, {
     method: 'POST',

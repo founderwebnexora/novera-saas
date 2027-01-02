@@ -349,7 +349,7 @@ export default function Guide() {
                 ],
                 [
                   'Share and listen',
-                  'Let the prospect scan the QR or use the private link. Keep HQ on your device. The link lasts 15 minutes or 15 replies across devices. End demo & edit closes access.',
+                  'Let the prospect scan the QR or use the private link. Keep HQ on your device. Links last seven days. Each visitor has a separate chat. Use Active demos to extend or revoke access. Transactions are simulated.',
                 ],
                 [
                   'Record what happened',

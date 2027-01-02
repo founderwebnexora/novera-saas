@@ -2,7 +2,17 @@ import { decryptTenantToken } from '../../../../server/crypto';
 import { autopilotEnabled } from '../../../lib/autopilot';
 import { graphUrl, tenantToken } from '../../../../server/catalogue';
 import { safeText } from '../../../lib/novera-ai-instructions';
-import { clean, member, endpoint, read, uuid, requireThat, quota, fail } from '../../../lib/backend';
+import {
+  clean,
+  checkThread,
+  member,
+  endpoint,
+  read,
+  uuid,
+  requireThat,
+  quota,
+  fail,
+} from '../../../lib/backend';
 import { validProfile, profile, scenario, capabilities, type Profile } from '../../../lib/business';
 import { google, checkFree, syncBooking } from '../../../lib/google';
 import { answer } from '../../../lib/assistant';
@@ -54,13 +64,13 @@ export const POST = endpoint(async ({ user, b, db }) => {
   if (action === 'list') {
     const invitations = await db
       .from('team_invitations')
-      .select('id,role,tenants(name)')
+      .select('id,role,supervisor,tenants(name)')
       .eq('email', user.email?.toLowerCase())
       .gt('expires_at', new Date().toISOString());
     const memberships = await read(
       db
         .from('tenant_memberships')
-        .select('tenant_id,role,tenants(name,industry,status)')
+        .select('tenant_id,role,supervisor,tenants(name,industry,status)')
         .eq('user_id', user.id)
         .eq('active', true),
     );
@@ -77,6 +87,14 @@ export const POST = endpoint(async ({ user, b, db }) => {
   }
   const m = await member(db, user, t);
   const manage = ['owner', 'admin'].includes(m.role);
+  if (
+    ['requests', 'readThread', 'threadInfo', 'summary', 'assist', 'mode', 'stage', 'suggestion'].includes(
+      action,
+    )
+  )
+    await checkThread(db, t, m.id, b.id);
+  if (['report', 'calendar'].includes(action)) requireThat(manage || m.supervisor);
+  if (['book', 'cancel', 'retry-sync'].includes(action)) requireThat(manage);
   if (action === 'requests') {
     const rows = await read(
       db
@@ -204,7 +222,7 @@ export const POST = endpoint(async ({ user, b, db }) => {
         read(
           db
             .from('internal_notes')
-            .select('id,content,created_at')
+            .select('id,content,created_at,author_member_id')
             .eq('tenant_id', t)
             .eq('conversation_id', id)
             .order('created_at', { ascending: false })
@@ -285,17 +303,21 @@ export const POST = endpoint(async ({ user, b, db }) => {
     if (action === 'team')
       return {
         members: await read(
-          db.from('tenant_memberships').select('id,role,email').eq('tenant_id', t).eq('active', true),
+          db
+            .from('tenant_memberships')
+            .select('id,role,email,supervisor')
+            .eq('tenant_id', t)
+            .eq('active', true),
         ),
         invites: await read(
-          db.from('team_invitations').select('id,email,role,expires_at').eq('tenant_id', t),
+          db.from('team_invitations').select('id,email,role,expires_at,supervisor').eq('tenant_id', t),
         ),
       };
     if (action === 'invite') {
       const email = clean(b.email, 160).toLowerCase();
       requireThat(
         /^\S+@\S+\.\S+$/.test(email) &&
-          ['agent', 'admin'].includes(b.role) &&
+          ['agent', 'supervisor'].includes(b.role) &&
           email !== user.email?.toLowerCase(),
         'Enter a different valid team email.',
         400,
@@ -304,20 +326,36 @@ export const POST = endpoint(async ({ user, b, db }) => {
         db
           .from('team_invitations')
           .upsert(
-            { tenant_id: t, email, role: b.role, expires_at: new Date(Date.now() + 604800000) },
+            {
+              tenant_id: t,
+              email,
+              role: 'agent',
+              supervisor: b.role === 'supervisor',
+              expires_at: new Date(Date.now() + 604800000),
+            },
             { onConflict: 'tenant_id,email' },
           ),
       );
-    } else if (action === 'remove')
+    } else if (action === 'remove') {
       await read(
-        db
-          .from('tenant_memberships')
-          .update({ active: false })
-          .eq('id', uuid(b.id))
-          .eq('tenant_id', t)
-          .neq('role', 'owner'),
+        db.rpc('review_action', {
+          workspace: t,
+          account: user.id,
+          cmd: { action: 'remove', target: uuid(b.id) },
+        }),
       );
-    else await read(db.from('team_invitations').delete().eq('id', uuid(b.id)).eq('tenant_id', t));
+      return;
+    } else await read(db.from('team_invitations').delete().eq('id', uuid(b.id)).eq('tenant_id', t));
+    await read(
+      db
+        .from('customer_events')
+        .insert({
+          tenant_id: t,
+          actor_id: m.id,
+          event: action,
+          details: action === 'invite' ? { role: b.role, email: clean(b.email, 160) } : { invite: b.id },
+        }),
+    );
     await audit();
     return;
   }
@@ -385,14 +423,6 @@ export const POST = endpoint(async ({ user, b, db }) => {
     return { changed };
   }
   if (action === 'mode' || action === 'stage') {
-    const patch =
-      action === 'mode'
-        ? {
-            mode: 'human_only',
-            human_until: null,
-            prior_mode: 'autopilot',
-          }
-        : { lead_stage: b.value };
     requireThat(
       (action === 'mode'
         ? ['human_only']
@@ -400,15 +430,12 @@ export const POST = endpoint(async ({ user, b, db }) => {
       ).includes(b.value),
     );
     await read(
-      db
-        .from('conversations')
-        .update({ ...patch, updated_at: now })
-        .eq('tenant_id', t)
-        .eq('id', uuid(b.id))
-        .select('id')
-        .single(),
+      db.rpc('review_action', {
+        workspace: t,
+        account: user.id,
+        cmd: { action, thread: uuid(b.id), value: b.value },
+      }),
     );
-    await audit();
     return;
   }
   if (action === 'report')
@@ -424,6 +451,10 @@ export const POST = endpoint(async ({ user, b, db }) => {
   if (action === 'suggestion' || action === 'dismiss') {
     const q = db.from('ai_suggestions');
     if (action === 'dismiss') {
+      const suggestion = await read(
+        db.from('ai_suggestions').select('conversation_id').eq('tenant_id', t).eq('id', uuid(b.id)).single(),
+      );
+      await checkThread(db, t, m.id, suggestion.conversation_id);
       await read(q.update({ status: 'dismissed' }).eq('tenant_id', t).eq('id', uuid(b.id)));
       return;
     }
@@ -573,6 +604,21 @@ export const POST = endpoint(async ({ user, b, db }) => {
       wa,
       manage,
       owner: m.role === 'owner',
+      memberId: m.id,
+      supervisor: manage || m.supervisor,
+      hasTeam:
+        m.role !== 'owner' ||
+        !!(
+          await read(
+            db
+              .from('tenant_memberships')
+              .select('id')
+              .eq('tenant_id', t)
+              .eq('active', true)
+              .neq('role', 'owner')
+              .limit(1),
+          )
+        ).length,
       setup,
       legacy: !!error,
       hasReview:

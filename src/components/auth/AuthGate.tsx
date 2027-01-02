@@ -31,7 +31,13 @@ import { ClientDashboard } from "./ClientDashboard";
 import { WhatsAppSetup } from "./WhatsAppSetup";
 import { HQ } from "../HQ";
 export type DashboardPage =
-  "inbox" | "catalogue" | "leads" | "bookings" | "analytics" | "settings";
+  | "inbox"
+  | "catalogue"
+  | "leads"
+  | "team"
+  | "bookings"
+  | "analytics"
+  | "settings";
 const labels: Record<string, string> = {
   login: "Welcome back",
   signup: "Create your account",
@@ -453,7 +459,7 @@ export function AuthGate({
               >
                 <Building2 />
                 {m.tenants.name}
-                <small>{m.role}</small>
+                <small>{m.supervisor ? "supervisor" : m.role}</small>
                 <ChevronRight />
               </Link>
             ))}
@@ -788,7 +794,8 @@ function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
               />
             ) : (
               <p>
-                Your specialist can help with Meta setup. Test your agent in Settings.
+                Your specialist can help with Meta setup. Test your agent in
+                Settings.
               </p>
             )}
             <p className="muted">
@@ -799,7 +806,8 @@ function Wizard({ data, initialName }: { data?: any; initialName?: string }) {
         )}
         {a?.finished && (
           <small>
-            Saving changes pauses assistance until the owner reactivates Autopilot.
+            Saving changes pauses assistance until the owner reactivates
+            Autopilot.
           </small>
         )}
         {error && <p role="alert">{error}</p>}

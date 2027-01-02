@@ -33,7 +33,45 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
     if (!founder) q = q.eq('manager_id', id).gt('scope_until', now).lt('step', 6);
     return q;
   };
-  if (['startPreview', 'endPreview', 'generatePreview', 'researchPreview'].includes(action)) {
+  if (['listPreviews', 'extendPreview', 'revokePreview', 'replacePreviewLink'].includes(action)) {
+    requireThat(sales);
+    if (action === 'listPreviews') {
+      const list = db
+        .from('sales_previews')
+        .select('preview_id,settings,expires_at,lead_id,rep')
+        .gt('expires_at', now)
+        .order('expires_at')
+        .limit(150);
+      return { rows: await read(founder ? list : list.eq('rep', id)) };
+    }
+    const ref = uuid(b.id);
+    if (action === 'replacePreviewLink') {
+      const token = randomBytes(32).toString('hex');
+      const change = db
+        .from('sales_previews')
+        .update({ token_hash: createHash('sha256').update(token).digest('hex') })
+        .eq('preview_id', ref)
+        .eq('rep', id)
+        .gt('expires_at', now);
+      const session = await read(change.select('expires_at,settings').maybeSingle());
+      requireThat(session, 'Only the original rep can replace this link.', 403);
+      await audit(ref);
+      return { token, expires: session.expires_at, settings: session.settings };
+    }
+    const change =
+      action === 'extendPreview'
+        ? db.from('sales_previews').update({ expires_at: new Date(Date.now() + 604800000).toISOString() })
+        : db.from('sales_previews').delete();
+    const scoped = change.eq('preview_id', ref).gt('expires_at', now);
+    requireThat(
+      await read((founder ? scoped : scoped.eq('rep', id)).select('preview_id').maybeSingle()),
+      'Demo unavailable.',
+      404,
+    );
+    await audit(ref);
+    return;
+  }
+  if (['startPreview', 'endPreview', 'generatePreview', 'researchPreview', 'editPreview'].includes(action)) {
     requireThat(sales);
     if (action === 'endPreview') {
       const key = createHash('sha256').update(clean(b.token, 80)).digest('hex');
@@ -66,6 +104,21 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
     if (action === 'generatePreview' || action === 'researchPreview')
       return buildDemo(db, id, settings, action === 'researchPreview');
     const profile = b.profile ? checkedExpansion(b.profile) : undefined;
+    if (action === 'editPreview') {
+      const ref = uuid(b.id);
+      const change = db
+        .from('sales_previews')
+        .update({ settings: { ...settings, profile } })
+        .eq('preview_id', ref)
+        .gt('expires_at', now);
+      requireThat(
+        await read((founder ? change : change.eq('rep', id)).select('preview_id').maybeSingle()),
+        'Demo unavailable.',
+        404,
+      );
+      await audit(ref);
+      return;
+    }
     await quota(db, 'preview-start:' + id, 24);
     await read(db.from('sales_previews').delete().lt('expires_at', now));
     const token = randomBytes(32).toString('hex');
@@ -73,7 +126,13 @@ export const POST = endpoint(async ({ db, user, b, request }) => {
     const session = await read(
       db
         .from('sales_previews')
-        .insert({ token_hash, settings: { ...settings, profile }, rep: id, lead_id: lead })
+        .insert({
+          token_hash,
+          expires_at: new Date(Date.now() + 604800000).toISOString(),
+          settings: { ...settings, profile },
+          rep: id,
+          lead_id: lead,
+        })
         .select('expires_at')
         .single(),
     );

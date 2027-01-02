@@ -46,7 +46,8 @@ export function demoReply(text: unknown, language: string, current: string) {
 
 export async function demoChat(db: DB, tenant: string, p: Profile, messages: string[], rep?: string) {
   if (!process.env.OPENAI_API_KEY) fail('The assistant provider is not configured.', 503);
-  await quota(db, 'responses:' + tenant, Number(process.env.AI_HOURLY_LIMIT || 60));
+  if(rep) await quota(db,'sales-responses:'+rep,120,60);
+  else await quota(db, 'responses:' + tenant, Number(process.env.AI_HOURLY_LIMIT || 60));
   const { name, industry, hours, timezone, address, knowledge, languages } = p;
   const language = languages[0] || 'English';
   const { faq, requirements } = retrieve(rulesOf(p.rules), messages.slice(-3).join(' '));

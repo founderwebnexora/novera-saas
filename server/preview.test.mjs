@@ -72,13 +72,24 @@ globalThis.fetch = async (url, init) => {
     assert.equal(b.rep, id);
     return Response.json(null);
   }
+  if (table === 'staff_events') return Response.json(null);
   if (table === 'sales_previews') {
+    if (init.method === 'PATCH') {
+      if (
+        !row ||
+        u.searchParams.get('rep') !== 'eq.' + id ||
+        u.searchParams.get('preview_id') !== 'eq.' + row.preview_id
+      )
+        return Response.json([]);
+      Object.assign(row, b);
+      return Response.json([row]);
+    }
     if (init.method === 'DELETE') {
       if (u.searchParams.has('token_hash') && u.searchParams.get('rep') === 'eq.' + id) row = null;
       return Response.json(null);
     }
     if (init.method === 'POST') {
-      row = { ...b, expires_at: new Date(Date.now() + 900000).toISOString() };
+      row = { ...b, preview_id: crypto.randomUUID(), expires_at: b.expires_at };
       return Response.json({ expires_at: row.expires_at });
     }
     assert.ok(u.searchParams.has('expires_at'));
@@ -139,14 +150,15 @@ for (const [industry] of industries) {
   const launched = await call(staff, { ...brief, industry, profile });
   if (profile) assert.deepEqual(row.settings.profile, profile);
   assert.equal(launched.status, 200);
-  const { token } = await launched.json();
+  let { token, expires } = await launched.json();
+  assert.ok(Math.abs(Date.parse(expires) - Date.now() - 7 * 86400000) < 30000);
   assert.equal(createHash('sha256').update(token).digest('hex'), row.token_hash);
   const link = 'https://novera.webnexora.com/try#' + token;
   const svg = renderToStaticMarkup(createElement(QRCodeSVG, { value: link, size: 192, marginSize: 5 }));
   const pixels = await sharp(Buffer.from(svg)).ensureAlpha().raw().toBuffer();
   assert.equal(jsQR(new Uint8ClampedArray(pixels), 192, 192)?.data, link);
   const open = await call(guest, { token, action: 'open' });
-  assert.deepEqual(Object.keys(await open.json()).sort(), ['expires', 'location', 'name']);
+  assert.deepEqual(Object.keys(await open.json()).sort(), ['expires', 'location', 'name', 'offers']);
   const res = await call(guest, {
     token,
     question: 'What is your business name, location and standard package price?',
@@ -158,6 +170,16 @@ for (const [industry] of industries) {
   if (live) {
     assert.match(data.reply, /Maple Place/i);
     assert.match(data.reply, /Jubilee Hills/i);
+  }
+  if (!live) {
+    const ref = row.preview_id;
+    assert.equal((await call(staff, { action: 'extendPreview', id: crypto.randomUUID() })).status, 404);
+    assert.equal((await call(staff, { action: 'extendPreview', id: ref })).status, 200);
+    const rotate = await call(staff, { action: 'replacePreviewLink', id: ref });
+    assert.equal(rotate.status, 200);
+    assert.equal((await call(guest, { token, action: 'open' })).status, 410);
+    token = (await rotate.json()).token;
+    assert.equal((await call(guest, { token, action: 'open' })).status, 200);
   }
   enabled = false;
   assert.equal((await call(guest, { token, action: 'open' })).status, 410);

@@ -172,3 +172,56 @@
     box-shadow: 0 16px 60px #17372812;
   }
 }
+.trialSale,
+.trialEntry {
+  display: block;
+  padding: 12px;
+  border-radius: 12px;
+  background: white;
+  color: #15271d;
+  overflow-wrap: anywhere;
+}
+.trialEntry {
+  margin: 8px 0;
+  display: grid;
+  gap: 6px;
+}
+.trialSale summary {
+  cursor: pointer;
+  color: #086141;
+  font-weight: 600;
+}
+.trialSale > div {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 10px 0;
+}
+.trialSale select,
+.trialSale button {
+  max-width: 100%;
+  padding: 9px;
+  border-radius: 9px;
+  border: 1px solid #ccdcd3;
+  background: #f6faf8;
+  color: #0e6040;
+}
+@media print {
+  body:has(.trialSale[open]) * {
+    visibility: hidden;
+  }
+  body .trialSale[open],
+  body .trialSale[open] * {
+    visibility: visible;
+  }
+  body .trialSale[open] {
+    position: fixed;
+    top: 2cm;
+    left: 2cm;
+    right: 2cm;
+  }
+  body .trialSale[open] button {
+    display: none;
+  }
+}

@@ -71,6 +71,7 @@ export function Settings({
     typeof window !== 'undefined' && location.search.includes('calendar=') ? 'Calendar' : 'Activation',
   );
   useEffect(() => {
+    if (owner && new URLSearchParams(location.search).get('view') === 'team') select('Team access');
     if (sessionStorage.getItem('prefProfile')) {
       sessionStorage.removeItem('prefProfile');
       select('Business profile');
@@ -431,62 +432,6 @@ export function Settings({
     );
   }
 }
-export function Pipeline({ rows, tenantId }: { rows: any[]; tenantId: string }) {
-  const [list, set] = useState(rows),
-    [q, find] = useState(''),
-    [msg, notice] = useState('');
-  return (
-    <div className="stack">
-      <input
-        className="field"
-        placeholder="Find by name, number or stage"
-        value={q}
-        onChange={(e) => find(e.target.value)}
-      />
-      <section className="sheet">
-        {!rows.length && 'Your first enquiry will appear here.'}
-        {list
-          .filter((r) =>
-            [r.contacts?.full_name, r.contacts?.wa_id, r.lead_stage]
-              .join(' ')
-              .toLowerCase()
-              .includes(q.toLowerCase()),
-          )
-          .map((r) => (
-            <div className="row flexline" key={r.id}>
-              <div>
-                <b>{r.contacts?.full_name}</b>
-                <p>{r.contacts?.ai_summary || r.last_message_preview}</p>
-                <small>
-                  {r.lead_priority} priority · Score {r.lead_score}/100 · {r.contacts?.tags?.join(', ')}
-                </small>
-              </div>
-              <select
-                className="tag"
-                aria-label="Lead stage"
-                value={r.lead_stage}
-                onChange={async (e) => {
-                  const value = e.target.value;
-                  try {
-                    await api('workspace', { action: 'stage', tenantId, id: r.id, value });
-                    set((l) => l.map((x) => (x === r ? { ...r, lead_stage: value } : x)));
-                    notice('Stage updated');
-                  } catch (e) {
-                    notice(issue(e));
-                  }
-                }}
-              >
-                {['new', 'engaged', 'qualified', 'proposal', 'booked', 'won', 'lost'].map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </div>
-          ))}
-      </section>
-      <p role="status">{msg}</p>
-    </div>
-  );
-}
 export function Calendar({ tenantId, manage }: { tenantId: string; manage: boolean }) {
   const [d, set] = useState<any>(),
     [edit, select] = useState<any>(),
@@ -654,18 +599,35 @@ function Team({ tenantId }: { tenantId: string }) {
   return (
     <details className="sheet" open>
       <summary>Team and permissions</summary>
+      <p>Working alone? No setup is needed. New customers go to you by default.</p>
+      <p>
+        Agents see assigned conversations only. Supervisors see all customers, distribute work and view
+        reports. Only the owner can invite staff or approve proposals. Existing admins also manage
+        connections.
+      </p>
+      <Link href="/app/team" className="link">
+        Assignment rules, availability and history →
+      </Link>
       {data &&
         [...data.members, ...data.invites].map((r) => (
           <div className="flexline row" key={r.id}>
             <span>
-              {r.email} · {r.role}
+              {r.email} · {r.supervisor ? 'supervisor' : r.role}
               {r.expires_at ? ' · Invitation' : ''}
             </span>
             {r.role !== 'owner' && (
               <button
                 className="link"
                 onClick={() => {
-                  if (confirm('Remove access for ' + r.email + '?'))
+                  if (
+                    confirm(
+                      r.expires_at
+                        ? 'Revoke this invitation?'
+                        : 'Remove access for ' +
+                            r.email +
+                            ' and transfer their customers and open requests to the owner?',
+                    )
+                  )
                     void manage(r.expires_at ? 'revoke' : 'remove', { id: r.id });
                 }}
               >
@@ -689,8 +651,8 @@ function Team({ tenantId }: { tenantId: string }) {
           <label>
             Permissions
             <select name="role">
-              <option value="agent">Agent · shared inbox</option>
-              <option value="admin">Admin · includes connections</option>
+              <option value="agent">Agent · assigned customers</option>
+              <option value="supervisor">Supervisor · all customers and routing</option>
             </select>
           </label>
         </div>
@@ -761,7 +723,18 @@ function Google({ tenantId }: { tenantId: string }) {
     </details>
   );
 }
-export function Templates({ id, tenantId }: { id: string; tenantId: string }) {
+export function Templates({
+  id,
+  tenantId,
+  review,
+  latest,
+}: {
+  id: string;
+  tenantId: string;
+  review?: { id: string; revision: number };
+  latest?: string;
+}) {
+  const [seenId] = useState(latest ?? null);
   const [data, set] = useState<any>(),
     [busy, wait] = useState(false),
     [msg, say] = useState(''),
@@ -770,7 +743,15 @@ export function Templates({ id, tenantId }: { id: string; tenantId: string }) {
     wait(true);
     say('');
     try {
-      const r = await api('templates', { action, tenantId, id, ...details });
+      const r = await api('templates', {
+        action,
+        tenantId,
+        id,
+        reviewId: review?.id,
+        revision: review?.revision,
+        seenId,
+        ...details,
+      });
       if (action === 'send') {
         say('Sent');
         set(null);

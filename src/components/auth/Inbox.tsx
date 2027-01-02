@@ -26,8 +26,9 @@ import {
   MapPin,
 } from "lucide-react";
 import { api, issue } from "../../lib/api";
-import { supabase } from "../../lib/supabase";
+import { dashboardSession } from "../../lib/supabase";
 import { documentText, type Proposal } from "../../lib/rules";
+import { ReviewPanel, ReviewForm, type Review } from "./Reviews";
 import { Templates } from "./Modules";
 
 type Thread = {
@@ -65,6 +66,8 @@ type Message = {
   longitude?: number;
 };
 type Snapshot = {
+  reviews?: Review[];
+  staff?: any[];
   pending?: string[];
   requests?: Array<{
     id: string;
@@ -257,7 +260,7 @@ function Media({
     let url = "";
     async function load() {
       try {
-        const { data } = await supabase!.auth.getSession();
+        const { data } = await dashboardSession();
         if (!data.session) throw Error();
         const res = await fetch(
           "/api/inbox/media?" + new URLSearchParams({ tenantId, id: m.id }),
@@ -335,20 +338,30 @@ export function Inbox({
   read: (v: boolean) => void;
 }) {
   const [data, set] = useState<Snapshot>({ conversations: [], messages: [] });
-  const [id, choose] = useState(""),
+  const [id, choose] = useState(() =>
+      typeof window === "undefined"
+        ? ""
+        : new URLSearchParams(location.search).get("thread") || "",
+    ),
     [search, find] = useState(""),
     [filter, select] = useState("All");
   const [busy, wait] = useState(true),
     [error, warn] = useState(""),
     [revision, reload] = useState(0);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).has("thread")) read(true);
+  }, []);
   const drafts = useRef(new Map<string, string>());
-  const refresh = () => reload((x) => x + 1);
+  const refresh = () => {
+    reload((x) => x + 1);
+    window.dispatchEvent(new Event("novera:review"));
+  };
   useEffect(() => {
     const abort = new AbortController();
     let timer: number;
     async function load() {
       try {
-        const { data } = await supabase!.auth.getSession();
+        const { data } = await dashboardSession();
         if (!data.session) {
           location.replace("/login");
           return;
@@ -364,6 +377,15 @@ export function Inbox({
         if ([401, 403].includes(res.status)) {
           set({ conversations: [], messages: [] });
           location.replace("/workspaces?switch");
+          return;
+        }
+        if (res.status === 404) {
+          set({ conversations: [], messages: [] });
+          read(false);
+          warn(
+            "This conversation is no longer accessible. Return to Customers to check assignments.",
+          );
+          choose("");
           return;
         }
         if (!res.ok) throw Error();
@@ -517,7 +539,7 @@ export function Inbox({
           key={id}
           {...{ tenantId, setup, reading, read, refresh, drafts, messages }}
           thread={active}
-          data={messages.length ? data : null}
+          data={data}
         />
       ) : (
         <div className="blankChat">
@@ -552,6 +574,22 @@ function ThreadView({
   const id = t.id,
     c = t.contacts,
     latest = messages.at(-1);
+  const [chosen, selectReview] = useState(() =>
+    typeof window === "undefined"
+      ? ""
+      : new URLSearchParams(location.search).get("review") || "",
+  );
+  const all = (data?.reviews || []).filter((r) => r.conversation_id === id);
+  const pending = all.filter((r) => r.state !== "resolved");
+  const review =
+    all.find((r) => r.id === chosen) ||
+    pending.find((r) => r.assigned_to === setup.memberId) ||
+    pending[0];
+  const cannotReply =
+    !!review &&
+    ((review.state === "resolved" && pending.length > 0) ||
+      (review.state !== "resolved" && review.assigned_to !== setup.memberId));
+  const replyReview = review?.state === "resolved" ? undefined : review;
   const [reply, write] = useState(drafts.current.get(id) || ""),
     [note, type] = useState("");
   const [panel, open] = useState(""),
@@ -577,7 +615,12 @@ function ThreadView({
     ) || 0;
   const connected =
     setup.wa?.health_status === "healthy" && setup.wa.webhook_subscribed;
-  const canSend = !!minutes && !!connected && !busy;
+  const canSend = !!minutes && !!connected && !busy && !cannotReply;
+  const [draftSource, source] = useState("");
+  useEffect(() => {
+    if (!reply) source("");
+    else if (!draftSource && latest) source(latest.id);
+  }, [reply, latest?.id]);
   const action = (action: string, params = {}) =>
     api("workspace", { action, tenantId, id, ...params });
   const draft = (s: string) => {
@@ -633,6 +676,15 @@ function ThreadView({
     else showJump(true);
   }, [latest?.id, reading]);
   useEffect(() => {
+    const row = scroll.current?.querySelector<HTMLElement>(
+      "[data-trigger=true]",
+    );
+    if (!row || !review?.source_id || latest?.id === review.source_id) return;
+    bottom.current = false;
+    row.scrollIntoView({ block: "center" });
+    showJump(true);
+  }, [review?.source_id, reading]);
+  useEffect(() => {
     const el = scroll.current?.firstElementChild;
     if (!el) return;
     const observer = new ResizeObserver(() => {
@@ -656,6 +708,12 @@ function ThreadView({
   }
   function send() {
     if (!canSend || (!reply.trim() && !file)) return;
+    if (
+      draftSource &&
+      latest?.id !== draftSource &&
+      !confirm("New messages arrived. Send this draft anyway?")
+    )
+      return;
     void task(async () => {
       if (file) {
         const form = new FormData();
@@ -663,7 +721,12 @@ function ThreadView({
         form.set("body", reply.trim());
         form.set("tenantId", tenantId);
         form.set("conversationId", id);
-        const { data } = await supabase!.auth.getSession();
+        if (latest) form.set("seenId", latest.id);
+        if (replyReview) {
+          form.set("reviewId", replyReview.id);
+          form.set("revision", String(replyReview.revision));
+        }
+        const { data } = await dashboardSession();
         const res = await fetch("/api/inbox/reply", {
           method: "POST",
           body: form,
@@ -675,6 +738,9 @@ function ThreadView({
         await api("inbox/reply", {
           tenantId,
           conversationId: id,
+          reviewId: replyReview?.id,
+          revision: replyReview?.revision,
+          seenId: latest?.id,
           body: reply.trim(),
         });
       draft("");
@@ -704,6 +770,10 @@ function ThreadView({
           </button>
         )}
       </div>
+      <button className="link" onClick={() => open("New request")}>
+        + Request or follow-up
+      </button>
+      {setup.local && <a className="link" href={"/app/operations?thread="+id}>Create a quotation</a>}
       <dl>
         <dt>Lead stage</dt>
         <dd>
@@ -833,7 +903,8 @@ function ThreadView({
               </small>
             </span>
           </button>
-          {(!human || setup.owner) && (
+          {(!human ||
+            (setup.owner && !pending.some((r) => r.kind !== "follow_up"))) && (
             <button
               className="take"
               disabled={busy}
@@ -863,6 +934,19 @@ function ThreadView({
             <PanelRight />
           </button>
         </div>
+        <ReviewPanel
+          setup={setup}
+          thread={id}
+          all={all}
+          staff={data?.staff || []}
+          selected={review}
+          select={selectReview}
+          refresh={refresh}
+          summary={summary}
+          sourceVisible={messages.some(
+            (message) => message.id === review?.source_id,
+          )}
+        />
         {!!data?.requests?.some((x) => x.conversation_id === id) && (
           <details className="nrRequests" key={id}>
             <summary>
@@ -987,7 +1071,11 @@ function ThreadView({
                 prev.source === m.source &&
                 Date.parse(m.created_at) - Date.parse(prev.created_at) < 300000;
               return (
-                <div key={m.id} className={other ? "incoming" : "outgoing"}>
+                <div
+                  key={m.id}
+                  data-trigger={review?.source_id === m.id || undefined}
+                  className={other ? "incoming" : "outgoing"}
+                >
                   {split && (
                     <div className="dateStamp">
                       <span>
@@ -1000,7 +1088,8 @@ function ThreadView({
                   {!other && !group && (
                     <small className="sender">
                       {m.sender_type === "ai"
-                        ? "Novera AI"
+                        ? (setup.local ? "Local assistant" : "Novera AI")
+                        : setup.local && m.sender_type === "system" ? "Business update"
                         : m.source === "mobile_app_echo"
                           ? "WhatsApp Business app"
                           : "Team"}
@@ -1067,7 +1156,13 @@ function ThreadView({
           </button>
         )}
         <div className="composeArea">
-          {minutes > 0 && connected ? (
+          {cannotReply ? (
+            <p className="rvError">
+              {review?.state === "resolved"
+                ? "This review is resolved. Reopen it or choose another active request."
+                : "Only the assigned handler can reply to this review."}
+            </p>
+          ) : minutes > 0 && connected ? (
             <form
               className="messageBox"
               onSubmit={(e) => {
@@ -1187,7 +1282,7 @@ function ThreadView({
             <div className="windowClosed">
               {connected ? "Reply window closed" : "WhatsApp disconnected"}{" "}
               {connected && (
-                <button onClick={() => open("Templates")}>Use template</button>
+                setup.local ? <a href="/whatsapp-demo" target="_blank" rel="noopener">Reopen with a customer message</a> : <button onClick={() => open("Templates")}>Use template</button>
               )}
             </div>
           )}
@@ -1260,7 +1355,29 @@ function ThreadView({
               ))}
             </div>
           ) : panel === "Templates" ? (
-            <Templates tenantId={tenantId} id={id} />
+            cannotReply ? (
+              <p>Check the current request and assignee before sending.</p>
+            ) : (
+              <Templates
+                key={replyReview?.id}
+                tenantId={tenantId}
+                id={id}
+                review={replyReview}
+                latest={latest?.id}
+              />
+            )
+          ) : panel === "New request" ? (
+            <ReviewForm
+              setup={setup}
+              thread={id}
+              staff={data?.staff || []}
+              action="create"
+              done={(rid) => {
+                selectReview(rid || "");
+                close();
+                refresh();
+              }}
+            />
           ) : panel === "Shared media" ? (
             <div className="stack">
               {!media.length && (

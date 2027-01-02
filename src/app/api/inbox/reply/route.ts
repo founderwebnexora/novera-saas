@@ -19,7 +19,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Session is invalid or expired.' }, { status: 401 });
 
   let file: File | null = null;
-  let input: { tenantId?: string; conversationId?: string; body?: string };
+  let input: {
+    tenantId?: string;
+    conversationId?: string;
+    body?: string;
+    reviewId?: string;
+    revision?: number;
+    seenId?: string;
+  };
   try {
     if (request.headers.get('content-type')?.startsWith('multipart/form-data')) {
       if (Number(request.headers.get('content-length')) > 4250000) return new Response(null, { status: 413 });
@@ -36,6 +43,9 @@ export async function POST(request: Request) {
       input = {
         tenantId: String(f.get('tenantId') || ''),
         conversationId: String(f.get('conversationId') || ''),
+        seenId: String(f.get('seenId') || ''),
+        reviewId: String(f.get('reviewId') || ''),
+        revision: Number(f.get('revision')),
         body: String(f.get('body') || ''),
       };
     } else input = (await request.json()) as typeof input;
@@ -58,6 +68,12 @@ export async function POST(request: Request) {
   if (!membership?.active || !['owner', 'admin', 'agent'].includes(membership.role))
     return NextResponse.json({ error: 'Workspace access is not allowed.' }, { status: 403 });
 
+  if (
+    !(
+      await admin.rpc('can_handle', { workspace: tenantId, member_id: membership.id, thread: conversationId })
+    ).data
+  )
+    return NextResponse.json({ error: 'Conversation access changed.' }, { status: 403 });
   const { data: conversation, error: conversationError } = await admin
     .from('conversations')
     .select('id,service_window_expires_at,contacts(wa_id)')
@@ -138,7 +154,8 @@ export async function POST(request: Request) {
     .gt('service_window_expires_at', new Date().toISOString())
     .select('id')
     .single();
-  if (checkWindow) return NextResponse.json({ error: 'Check the reply window and try again.' }, { status: 409 });
+  if (checkWindow)
+    return NextResponse.json({ error: 'Check the reply window and try again.' }, { status: 409 });
   const { data: savedMessage, error: insertError } = await admin
     .from('messages')
     .insert({
@@ -149,11 +166,20 @@ export async function POST(request: Request) {
       source: 'whatsapp_cloud',
       message_type: kind,
       body: preview,
-      metadata: attachment ? { media_id: attachment.id, filename: attachment.filename } : {},
+      metadata: {
+        seen_id: input.seenId || null,
+        ...(attachment ? { media_id: attachment.id, filename: attachment.filename } : {}),
+        ...(input.reviewId ? { review_id: input.reviewId, review_version: input.revision } : {}),
+      },
       delivery_status: 'queued',
     })
     .select('id,conversation_id,body,sender_type,message_type,created_at,delivery_status')
     .single();
+  if (insertError?.code === 'P0001')
+    return NextResponse.json(
+      { error: 'Review changed. Check the assignee and latest message before sending.' },
+      { status: 409 },
+    );
   if (insertError || !savedMessage)
     return NextResponse.json({ error: 'Could not save the reply before sending.' }, { status: 500 });
 
@@ -174,12 +200,18 @@ export async function POST(request: Request) {
       signal: AbortSignal.timeout(20000),
     },
   ).catch(() => null);
-  if (!metaResponse)
+  if (!metaResponse) {
+    await admin
+      .from('messages')
+      .update({ delivery_status: 'failed' })
+      .eq('id', savedMessage.id)
+      .eq('tenant_id', tenantId);
     return NextResponse.json(
       { error: 'Delivery uncertain. Check WhatsApp before retrying.' },
       { status: 502 },
     );
-  const meta = (await metaResponse.json()) as {
+  }
+  const meta = (await metaResponse.json().catch(() => ({}))) as {
     messages?: Array<{ id?: string }>;
     error?: { message?: string };
   };

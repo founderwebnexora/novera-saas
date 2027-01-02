@@ -2,7 +2,8 @@
 
 import { createClient } from "@supabase/supabase-js";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+export const localLab = typeof document !== "undefined" && !!document.querySelector('meta[name="novera-local"]');
+const url = localLab ? undefined : process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
 // Keep credentials from emailed links separate from any account already signed in.
@@ -55,3 +56,9 @@ export const supabase =
         },
       })
     : null;
+
+export async function dashboardSession() {
+  if (!localLab) return supabase?.auth.getSession() ?? {data:{session:null}};
+  const access_token = sessionStorage.getItem("novera.local");
+  return { data: {session: access_token ? {access_token} : null} };
+}

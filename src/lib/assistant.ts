@@ -380,7 +380,7 @@ export async function answer(
       ? kind === "order"
         ? "I’ve recorded your order request. Our team still needs to confirm availability and fulfilment."
         : documentText(request)
-      : "I’ll ask our team to review this. You can keep chatting with me here in the meantime.";
+      : "I’ll ask our team to review this and follow up here.";
     if (!safeText(reply)) return handoff;
     return {
       request,

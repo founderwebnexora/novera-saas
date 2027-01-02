@@ -29,14 +29,85 @@ const labels: Record<keyof Expansion, string> = {
   handoff: 'Callback guidance',
   faq: 'Customer questions',
 };
-type Session = { name: string; location: string; expires: string; token: string };
+type Session = { offers: string[]; name: string; location: string; expires: string; token: string };
 type Turn = { from: 'ai' | 'customer'; text: string };
+function SampleSale({ session }: { session: Session }) {
+  const [index, pick] = useState(0),
+    [step, advance] = useState(0),
+    [quantity, qty] = useState(1);
+  const options = session.offers.filter((item) => /₹\s*[0-9]/.test(item));
+  if (!options.length) return null;
+  const item = options[index],
+    price = Number(item.match(/₹\s*([\d,]+(?:\.\d{1,2})?)/)?.[1].replaceAll(',', ''));
+  if (!Number.isFinite(price)) return null;
+  const title = [
+    'Build a sample quote',
+    'Sample quotation',
+    'Simulated checkout',
+    'Sample receipt',
+    'Simulated fulfilment',
+  ][step];
+  return (
+    <details className="trialSale">
+      <summary>{title}</summary>
+      <div>
+        <b>{session.name}</b>
+        <small>Simulation only · No money or orders</small>
+        {step === 0 ? (
+          <>
+            <select aria-label="Sample item" value={index} onChange={(e) => pick(+e.target.value)}>
+              {options.map((offer, i) => (
+                <option key={i} value={i}>
+                  {offer}
+                </option>
+              ))}
+            </select>
+            <label>
+              Quantity{' '}
+              <select value={quantity} onChange={(e) => qty(+e.target.value)}>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+          </>
+        ) : (
+          <span>
+            {item} × {quantity}
+          </span>
+        )}
+        <strong>
+          {step >= 3 ? 'Simulated payment' : 'Total'} · ₹
+          {(price * quantity).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+        </strong>
+        {step === 4 && <span>Prepared → Handover complete · Demo only</span>}
+        <button type="button" onClick={() => advance((step + 1) % 5)}>
+          {
+            [
+              'Create quotation',
+              'Accept sample quote',
+              'Simulate payment',
+              'Simulate fulfilment',
+              'Start another example',
+            ][step]
+          }
+        </button>
+        {(step === 1 || step === 3) && (
+          <button type="button" onClick={() => window.print()}>
+            Print or save sample PDF
+          </button>
+        )}
+      </div>
+    </details>
+  );
+}
 function Chat({ session }: { session: Session }) {
   const [messages, set] = useState<Turn[]>([]),
     [q, write] = useState(''),
     [busy, wait] = useState(false),
     [err, warn] = useState(''),
     [expired, expire] = useState(false);
+  const [example, reset] = useState(0);
   const pane = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const timer = setTimeout(() => expire(true), Math.max(0, Date.parse(session.expires) - Date.now()));
@@ -81,6 +152,7 @@ function Chat({ session }: { session: Session }) {
           aria-label="Clear chat"
           disabled={busy}
           onClick={() => {
+            reset((n) => n + 1);
             set([]);
             write('');
             warn('');
@@ -91,6 +163,7 @@ function Chat({ session }: { session: Session }) {
       </div>
       <div className="tryThread" ref={pane} role="log" aria-live="polite">
         <small>AI demo · Sample details and prices · No real orders</small>
+        {!expired && <SampleSale key={example} session={session} />}
         {!messages.length && (
           <div className="tryEmpty">
             <MessageCircle size={25} />
@@ -169,7 +242,7 @@ export function SalesDemo({
   choose,
   onLaunch,
 }: {
-  onLaunch:()=>void;
+  onLaunch: () => void;
   lead?: any;
   leads: any[];
   choose: (v: string) => void;
@@ -230,6 +303,65 @@ export function SalesDemo({
     [busy, wait] = useState(false),
     [err, warn] = useState(''),
     [copied, copy] = useState(false);
+  const [active, list] = useState<any[]>([]),
+    [editing, modify] = useState('');
+  const refresh = () =>
+    api('hq', { action: 'listPreviews' })
+      .then((r) => list(r.rows))
+      .catch((e) => warn(issue(e)));
+  useEffect(() => {
+    if (!session) void refresh();
+  }, [session]);
+  function fill(r: any) {
+    const s = r.settings;
+    select(s.industry);
+    rename(s.name);
+    locate(s.location);
+    speak(s.language);
+    edit(s.items);
+    review(s.profile);
+    notes(s.publicNotes || '');
+    showResearch(!!s.publicNotes);
+    approve(!!s.publicNotes);
+    cite([]);
+  }
+  async function control(r: any, action: string) {
+    if (busy) return;
+    if (action === 'editPreview') {
+      fill(r);
+      modify(r.preview_id);
+      return;
+    }
+    if (
+      action !== 'extendPreview' &&
+      !confirm(
+        action === 'revokePreview'
+          ? 'End access for everyone with this link?'
+          : 'Replace this link? The old QR and link will stop working.',
+      )
+    )
+      return;
+    wait(true);
+    warn('');
+    try {
+      const result = await api('hq', { action, id: r.preview_id });
+      if (action === 'replacePreviewLink') {
+        const s = result.settings;
+        fill(result);
+        launch({
+          token: result.token,
+          expires: result.expires,
+          name: s.name,
+          location: s.location,
+          offers: [...lines(s.items), ...distinctOffers(s.items, s.profile?.offers)],
+        });
+      } else await refresh();
+    } catch (e) {
+      warn(issue(e));
+    } finally {
+      wait(false);
+    }
+  }
   useEffect(() => {
     if (!session) return;
     const timer = setTimeout(
@@ -247,7 +379,11 @@ export function SalesDemo({
     warn('');
     copy(false);
     try {
-      if (session) {
+      if (editing) {
+        await api('hq', { ...inputs, lead: undefined, action: 'editPreview', id: editing, profile });
+        modify('');
+        await refresh();
+      } else if (session) {
         await api('hq', { action: 'endPreview', token: session.token });
         launch(undefined);
       } else {
@@ -256,8 +392,8 @@ export function SalesDemo({
           ...inputs,
           profile,
         });
-        launch({ ...result, name, location: place });
-        if(lead)onLaunch();
+        launch({ ...result, name, location: place, offers: [...lines(items), ...extras] });
+        if (lead) onLaunch();
       }
     } catch (e) {
       warn(issue(e));
@@ -274,7 +410,7 @@ export function SalesDemo({
           <h2>Scan to chat with {session.name}</h2>
           <p>
             Scan to open just the customer chat. Anyone with the link can try this business until{' '}
-            {new Date(session.expires).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.
+            {new Date(session.expires).toLocaleString()}.
           </p>
           <QRCodeSVG
             value={url}
@@ -300,6 +436,17 @@ export function SalesDemo({
           {err && (
             <input aria-label="Private demo link" value={url} readOnly onFocus={(e) => e.target.select()} />
           )}
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() => {
+              launch(undefined);
+              copy(false);
+            }}
+          >
+            Keep link active & return
+          </button>
           <button type="button" className="link" disabled={busy} onClick={change}>
             End demo & edit
           </button>
@@ -313,13 +460,50 @@ export function SalesDemo({
             void change();
           }}
         >
+          {!editing && active.length > 0 && (
+            <details>
+              <summary>Active demos ({active.length})</summary>
+              {active.map((r) => (
+                <div className="trialEntry" key={r.preview_id}>
+                  <strong>{r.settings.name}</strong>
+                  <small>Expires {new Date(r.expires_at).toLocaleString()}</small>
+                  <div className="flexline">
+                    {Object.entries({
+                      editPreview: 'Edit',
+                      extendPreview: 'Renew 7 days',
+                      replacePreviewLink: 'Replace QR',
+                      revokePreview: 'End',
+                    }).map(([action, title]) => (
+                      <button
+                        className="link"
+                        key={action}
+                        disabled={busy}
+                        type="button"
+                        onClick={() => void control(r, action)}
+                      >
+                        {title}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </details>
+          )}
+          {editing && (
+            <p>
+              Editing an active link. Visitors see changes on reload.{' '}
+              <button className="link" type="button" onClick={() => modify('')}>
+                Cancel edit
+              </button>
+            </p>
+          )}
           <fieldset disabled={busy} className="briefInputs">
             <div className="flexline">
               <h2>Business details</h2>
-              <small>15 minutes · 15 replies</small>
+              <small>7-day private link</small>
             </div>
             {profile && <small>Remove the draft below to change the business or starting items.</small>}
-            {leads.length > 0 && (
+            {!editing && leads.length > 0 && (
               <label>
                 Use a saved lead · Optional
                 <select disabled={!!profile} value={lead?.id || ''} onChange={(e) => choose(e.target.value)}>
@@ -537,7 +721,13 @@ export function SalesDemo({
           </fieldset>
           {err && <p role="alert">{err}</p>}
           <button disabled={busy || !name.trim() || !place.trim() || !items.trim()} className="btn">
-            {busy && !task ? 'Starting…' : profile ? 'Launch reviewed demo' : 'Start with my items'}{' '}
+            {busy && !task
+              ? 'Saving…'
+              : editing
+                ? 'Save demo changes'
+                : profile
+                  ? 'Launch reviewed demo'
+                  : 'Start with my items'}{' '}
             <ArrowRight size={17} />
           </button>
         </form>

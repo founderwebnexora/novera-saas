@@ -55,83 +55,68 @@ export async function GET(request: Request) {
     );
   }
 
-  const list = (fields: string) =>
-    admin
-      .from("conversations")
-      .select(fields)
-      .eq("tenant_id", tenantId)
-      .order("last_message_at", { ascending: false })
-      .limit(50)
-      .overrideTypes<Array<{ id: string; mode: string }>, { merge: false }>();
-  const fields =
-    "id,mode,lead_stage,assigned_member_id,last_message_preview,last_message_at,service_window_expires_at,unread_count,needs_response,contacts(id,created_at,full_name,wa_id,email,tags,ai_summary)";
-  const [current, queue] = await Promise.all([
-    list(fields + ",human_until"),
-    admin
-      .from("conversations")
-      .select(fields + ",human_until,action_requests!inner(state)")
-      .eq("tenant_id", tenantId)
-      .eq("action_requests.tenant_id", tenantId)
-      .eq("action_requests.state", "pending")
-      .order("last_message_at", { ascending: false })
-      .overrideTypes<
-        Array<{ id: string; mode: string; action_requests: unknown }>,
-        { merge: false }
-      >(),
-  ]);
-  const legacy = current.error?.code === "42703";
-  const { data: conversations, error: conversationError } = legacy
-    ? await list(fields)
-    : current;
-  if (conversationError)
+  const focus = requestUrl.searchParams.get("conversationId") || null;
+  const scope = await admin.rpc("review_list", {
+    workspace: tenantId,
+    account: userData.user.id,
+    section: "threads",
+    searchtext: "",
+    offsetrows: 0,
+    focus,
+  });
+  if (scope.error || !Array.isArray(scope.data))
     return NextResponse.json(
-      { error: "Could not load workspace conversations." },
-      { status: 500 },
+      { error: "Could not load assigned conversations." },
+      { status: 503 },
     );
-  if (
-    !legacy &&
-    queue.error &&
-    !["PGRST200", "PGRST205", "42P01"].includes(queue.error.code)
-  )
+  const ids: string[] = scope.data;
+  if (focus && !ids.includes(focus))
     return NextResponse.json(
-      { error: "Could not load approval queue." },
-      { status: 500 },
+      { error: "Access changed. Choose another conversation." },
+      { status: 404 },
     );
-  const recent = new Set(conversations?.map((c) => c.id));
-  for (const row of queue.data ?? []) {
-    if (!recent.has(row.id)) {
-      const { action_requests: _requests, ...conversation } = row;
-      conversations?.push(conversation);
-    }
-  }
-  const ids = (conversations ?? []).map((conversation) => conversation.id);
   if (!ids.length)
     return NextResponse.json({ conversations: [], messages: [] });
-  const selected = requestUrl.searchParams.get("conversationId") || ids[0];
-  if (!ids.includes(selected))
-    return NextResponse.json({ conversations, messages: [] });
-  if (legacy) {
-    const thread = await admin
-      .from("messages")
-      .select(
-        "id,conversation_id,body,sender_type,source,message_type,created_at,delivery_status",
-      )
+  const { data: conversations, error: conversationError } = await admin
+    .from("conversations")
+    .select(
+      "id,mode,lead_stage,assigned_member_id,last_message_preview,last_message_at,service_window_expires_at,unread_count,needs_response,contacts(id,created_at,full_name,wa_id,email,tags,ai_summary),human_until",
+    )
+    .eq("tenant_id", tenantId)
+    .in("id", ids)
+    .order("last_message_at", { ascending: false });
+  if (conversationError || !conversations.length)
+    return NextResponse.json(
+      { error: "Could not load inbox." },
+      { status: 503 },
+    );
+  const selected = focus || conversations[0].id;
+  const [queue, reviews] = await Promise.all([
+    admin
+      .from("action_requests")
+      .select("conversation_id")
       .eq("tenant_id", tenantId)
-      .eq("conversation_id", selected)
-      .order("created_at", { ascending: false })
-      .limit(300);
-    if (thread.error)
-      return NextResponse.json(
-        { error: "Could not load thread." },
-        { status: 500 },
-      );
-    return NextResponse.json({ conversations, messages: thread.data });
-  }
+      .eq("state", "pending")
+      .in("conversation_id", ids),
+    admin.rpc("review_list", {
+      workspace: tenantId,
+      account: userData.user.id,
+      section: "thread",
+      searchtext: "",
+      offsetrows: 0,
+      focus: selected,
+    }),
+  ]);
+  if (queue.error || reviews.error)
+    return NextResponse.json(
+      { error: "Could not load customer reviews." },
+      { status: 503 },
+    );
   const [thread, jobs, draft] = await Promise.all([
     admin
       .from("messages")
       .select(
-        "id,conversation_id,body,sender_type,source,message_type,created_at,delivery_status,is_test,metadata",
+        "id,conversation_id,body,sender_type,sender_member_id,source,message_type,created_at,delivery_status,is_test,metadata",
       )
       .eq("tenant_id", tenantId)
       .eq("conversation_id", selected)
@@ -173,7 +158,9 @@ export async function GET(request: Request) {
       { status: 500 },
     );
   return NextResponse.json({
-    pending: queue.data?.map((r) => r.id) ?? [],
+    pending: queue.data?.map((r) => r.conversation_id) ?? [],
+    reviews: reviews.data?.reviews ?? [],
+    staff: reviews.data?.staff ?? [],
     requests: requests?.filter((r) => r.conversation_id === selected),
     conversations,
     messages: thread.data?.map(({ metadata, ...m }) => ({
