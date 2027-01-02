@@ -413,16 +413,21 @@ export const POST = endpoint(async ({ user, b, db }) => {
       thread: uuid(b.id),
       value: b.value,
       version: b.version,
+      seenId: b.seenId ? uuid(b.seenId) : null,
+      handled: b.handled === true,
       minutes: b.minutes,
       agents: b.agents === true,
     };
     const { error } = await db.rpc('chat_control', { workspace: t, account: user.id, cmd });
+    if (error?.message === 'Chat held: opt_out') fail('Customer opted out. Automation remains off.', 409);
+    if (error?.message === 'Chat held: sending') fail('Wait for the current message to finish sending.', 409);
+    if (error?.message === 'Chat held: human_required') fail('Check the human handoff, verification or delivery issue first.', 409);
     if (error)
       fail(
         error.message === 'Review reassignment required'
           ? 'Assign the open requests to yourself before taking over.'
           : error.message === 'Review blocked'
-            ? 'Reply and finish open requests before resuming. Check automation settings and consent.'
+            ? 'Autopilot needs an approved, active assistant for this workspace.'
             : error.message === 'Access denied'
               ? 'You do not have permission to change this chat.'
               : 'Control changed. Refresh and try again.',

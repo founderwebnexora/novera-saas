@@ -305,6 +305,27 @@
   text-align: left;
   border-radius: 12px;
 }
+.desk .nvControls > button[aria-current='true'] {
+  opacity: 1;
+  background: var(--selected);
+  border-color: var(--accent);
+}
+.desk .nvControls > button:disabled:not([aria-current='true']) {
+  opacity: 0.85;
+}
+.desk .nvControls > button b {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.desk .nvControls > button b span {
+  padding: 3px 9px;
+  font-size: 11px;
+  background: var(--panel);
+  color: var(--accent);
+  border-radius: 20px;
+}
 .desk .nvControls > button:enabled:hover {
   border-color: var(--accent);
   background: var(--selected);

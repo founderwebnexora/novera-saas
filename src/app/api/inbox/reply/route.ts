@@ -179,7 +179,7 @@ export async function POST(request: Request) {
     .single();
   if (insertError?.code === 'P0001')
     return NextResponse.json(
-      { error: 'Review changed. Check the assignee and latest message before sending.' },
+      { error: input.reviewId ? 'Request changed. Check the assignment and decision before sending.' : 'Conversation changed. Check the latest message and handler before sending.' },
       { status: 409 },
     );
   if (insertError || !savedMessage)

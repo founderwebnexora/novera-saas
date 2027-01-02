@@ -223,6 +223,7 @@ export async function testReviews(db, make) {
     (await list(u, 'team')).staff.find((x) => x.id === owner).name,
   );
   assert.ok((await list(u, 'resolved')).rows.some((r) => r.id === proposal.id));
+  await call(u, { ...policy, target: undefined, strategy: 'owner' });
   const testChat = (await call(u, { action: 'add', phone: '4470023222', note: 'Control test' })).thread;
   const controlState = () =>
     one('select mode,control_version,takeover_by,resume_at from conversations where id=$1', [testChat]);
@@ -262,7 +263,7 @@ export async function testReviews(db, make) {
   assert.ok((await list(u, 'reviewing')).rows.some((r) => r.id === testChat));
   await expire();
   assert.equal((await controlState()).mode, 'human_only');
-  await assert.rejects(switchTo('autopilot'), /blocked/);
+  await assert.rejects(switchTo('autopilot'), /changed/);
   await call(u, {
     action: 'create',
     thread: testChat,
@@ -275,6 +276,74 @@ export async function testReviews(db, make) {
     ((await list(u, 'waiting')).rows || []).some((r) => r.kind === 'follow_up'),
     false,
   );
+  // Three simultaneous requests, a closed drawer selection and one ongoing chat.
+  const reviews = async () => (await list(u, 'thread', testChat)).reviews || [];
+  const latest = async () => (await one('select id from messages where conversation_id=$1 order by created_at desc,id desc limit 1',[testChat])).id;
+  const handBack = async (actor = u, extras = {}) => switchTo('autopilot', actor, {seenId: await latest(), handled: true, ...extras});
+  const queueText = async (mid=owner, link={}) => one(
+    "insert into messages(tenant_id,conversation_id,sender_member_id,sender_type,body,message_type,metadata,delivery_status) values ($1,$2,$3,'human','I can help','text',$4,'queued') returning id",
+    [t,testChat,mid,{seen_id: await latest(),...link}]);
+  const delivered = async (mid=owner) => one("update messages set delivery_status='sent' where id=$1",[(await queueText(mid)).id]);
+  const incoming = msg => inbound('4470023222',msg);
+  const byKind = async kind => (await reviews()).find(r=>r.kind===kind && r.state!=='resolved');
+  const resolve = async kind => {
+    const r = await byKind(kind);
+    await call(u,{thread:testChat,action:'resolve',request:r.id,revision:r.revision,note:'Handled separately'});
+  };
+  await handBack();
+  assert.equal((await controlState()).mode,'autopilot');
+  assert.equal((await byKind('discount')).decision,null);
+  await incoming('What is your best price?');
+  assert.equal((await controlState()).mode,'human_only');
+  assert.equal((await reviews()).filter(x=>x.kind==='discount').length,1);
+  const closed = await byKind('discount');
+  await resolve('discount');
+  await incoming('I want to return this product and get a refund. Also, can you arrange pickup?');
+  const kinds = async () => (await reviews()).filter(r=>r.state!=='resolved'&&r.kind!=='follow_up').map(r=>r.kind).sort();
+  assert.deepEqual(await kinds(),['delivery','refund','return']);
+  const original = await byKind('return');
+  await assert.rejects(queueText(owner,{review_id:closed.id,review_version:closed.revision}),/changed/);
+  await assert.rejects(queueText(a.id),/Assignment changed/);
+  await assert.rejects(queueText(owner,{seen_id:closed.source_id}),/Review changed/);
+  const outbound = await queueText();
+  await assert.rejects(handBack(),/sending/);
+  await one("update messages set delivery_status='sent' where id=$1",[outbound.id]);
+  assert.equal((await byKind('return')).revision,original.revision);
+  await switchTo('takeover');
+  await assert.rejects(queueText(s.id),/takeover/);
+  await delivered();
+  await resolve('delivery');
+  await expire();
+  assert.equal((await controlState()).takeover_by,owner);
+  await switchTo('review');
+  await expire();
+  assert.equal((await controlState()).mode,'autopilot');
+  assert.deepEqual(await kinds(),['refund','return']);
+  assert.ok((await list(u,'reviewing')).rows.some(x=>x.id===testChat));
+  await incoming('When are you open?');
+  assert.ok(await one("select id from background_jobs where message_id=$1 and job_type='reply'",[await latest()]));
+  await switchTo('review');
+  const stale = await latest();
+  await incoming('Can you check that again?');
+  await assert.rejects(handBack(u,{seenId:stale}),/changed/);
+  await assert.rejects(handBack(u,{handled:false}),/changed/);
+  await handBack();
+  assert.deepEqual(await kinds(),['refund','return']);
+  await delivered();
+  await incoming('Let me ask my brother, and will inform you.');
+  assert.ok((await controlState()).resume_at);
+  await expire();
+  assert.equal((await controlState()).mode,'autopilot');
+  await incoming('I want to speak to a human');
+  await assert.rejects(handBack(),/human_required/);
+  await delivered((await byKind('human')).assigned_to);
+  await handBack();
+  assert.deepEqual(await kinds(),['refund','return']);
+  await switchTo('takeover');
+  await incoming('stop');
+  await assert.rejects(handBack(),/opt_out/);
+  assert.equal((await controlState()).takeover_by,owner);
+  console.log('Independent replies, concurrent tasks, idle return, stale handback, consent and exclusive takeover passed');
   console.log(
     'Conversation control, takeover, direct reply, safe expiry, negotiation and queue separation passed',
   );

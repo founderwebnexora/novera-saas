@@ -40,6 +40,7 @@ type Thread = {
   human_until?: string;
   control_version: number;
   takeover_by?: string;
+  assigned_member_id?: string;
   resume_at?: string;
   last_message_at: string;
   last_message_preview: string;
@@ -72,6 +73,7 @@ type Message = {
   longitude?: number;
 };
 type Snapshot = {
+  hold?: "sending" | "opt_out" | "human_required";
   activity?: Array<{ event: string; created_at: string; actor_id?: string }>;
   settings?: { minutes: number; agents: boolean };
   reviews?: Review[];
@@ -613,13 +615,8 @@ function ThreadView({
     all.find((r) => r.id === chosen) ||
     pending.find((r) => r.assigned_to === setup.memberId) ||
     pending[0];
-  const cannotReply =
-    (!!t.takeover_by && t.takeover_by !== setup.memberId) ||
-    (!!review &&
-      ((review.state === "resolved" && pending.length > 0) ||
-        (review.state !== "resolved" &&
-          review.assigned_to !== setup.memberId)));
-  const replyReview = review?.state === "resolved" ? undefined : review;
+  // Reading a request is independent of replying to the conversation.
+  const cannotReply = !!t.takeover_by && t.takeover_by !== setup.memberId;
   const [reply, write] = useState(drafts.current.get(id) || ""),
     [note, type] = useState("");
   const [panel, open] = useState(""),
@@ -633,7 +630,7 @@ function ThreadView({
     ),
     [pinned, pin] = useState(false),
     [narrow, resize] = useState(() => matchMedia("(max-width:1100px)").matches),
-    [finalize, finish] = useState(""),
+    [linkedDraft, linkDraft] = useState<Review | null>(null),
     [jump, showJump] = useState(false);
   const [products, items] = useState<any[]>([]),
     [summary, describe] = useState(c?.ai_summary || "");
@@ -652,7 +649,11 @@ function ThreadView({
     ) || 0;
   const connected =
     setup.wa?.health_status === "healthy" && setup.wa.webhook_subscribed;
-  const canSend = !!minutes && !!connected && !busy && !cannotReply;
+  const replyReview = linkedDraft && !file ? pending.find(r =>
+    r.id === linkedDraft.id && r.assigned_to === setup.memberId && r.revision === linkedDraft.revision
+  ) : undefined;
+  const staleLink = !!linkedDraft && !replyReview;
+  const canSend = !staleLink && !!minutes && !!connected && !busy && !cannotReply;
   const [draftSource, source] = useState("");
   useEffect(() => {
     if (!reply) source("");
@@ -661,6 +662,7 @@ function ThreadView({
   const action = (action: string, params = {}) =>
     api("workspace", { action, tenantId, id, ...params });
   const draft = (s: string) => {
+    if (!s) linkDraft(null);
     write(s);
     drafts.current.set(id, s);
   };
@@ -745,16 +747,17 @@ function ThreadView({
     own = takeover === setup.memberId,
     manager = setup.supervisor || setup.owner;
   const temporary = human && !takeover;
-  const blockers = pending.some(
-    (r) =>
-      r.kind !== "follow_up" &&
-      !(
-        r.first_reply_at &&
-        r.state === "in_progress" &&
-        (r.kind === "human" ||
-          (r.kind === "verification" && r.reason === "Manual reply needed"))
-      ),
-  );
+  const hold = data?.hold;
+  const holdReason = hold === "opt_out" ? "Customer opted out. Automatic replies are off."
+    : hold === "sending" ? "Waiting for message delivery confirmation."
+    : hold === "human_required" ? "Handle the human request, verification or delivery issue first."
+    : "";
+  const autoReason = holdReason ||
+    (!setup.allowAutopilot || setup.assistant?.deployment !== "autopilot" || setup.assistant?.availability === "paused"
+      ? "Enable an approved, active assistant in Settings."
+      : !manager && !own && t.assigned_member_id !== setup.memberId
+        ? "Only the representative, takeover holder or a manager can hand back this chat."
+        : "");
   const left = t.resume_at
     ? Math.ceil((Date.parse(t.resume_at) - now) / 60000)
     : 0;
@@ -771,8 +774,10 @@ function ThreadView({
     return () => small.removeEventListener("change", sync);
   }, []);
   function mode(value: string) {
+    if (value === "autopilot" && t.needs_response &&
+        !confirm("Mark the current message handled and let AI reply from the next message? No reply will be sent now. Business requests stay open.")) return;
     void task(async () => {
-      await action("control", { value, version: t.control_version });
+      await action("control", { value, version: t.control_version, seenId: latest?.id ?? null, handled: !!t.needs_response });
       close();
       refresh();
     });
@@ -812,11 +817,11 @@ function ThreadView({
           reviewId: replyReview?.id,
           revision: replyReview?.revision,
           seenId: latest?.id,
-          completeDecision: !!finalize && finalize === replyReview?.id,
+          completeDecision: replyReview?.kind === "discount",
           body: reply.trim(),
         });
       draft("");
-      finish("");
+      linkDraft(null);
       attach(null);
       bottom.current = true;
       refresh();
@@ -967,7 +972,6 @@ function ThreadView({
   const [offer, setOffer] = useState("");
   useEffect(() => {
     setOffer("");
-    finish("");
   }, [review?.id, activeQuote?.id]);
   const price = activeQuote?.proposal.total || 0;
   const reduced = Math.round(Number(offer) * 100);
@@ -1284,6 +1288,7 @@ function ThreadView({
                     className="link"
                     onClick={() => {
                       if (!reply || confirm("Replace the current draft?")) {
+                        linkDraft(pending.find(r => r.proposal_id === row.id && r.kind === "quotation" && r.assigned_to === setup.memberId) || null);
                         draft(doc + "\nReference " + row.id.slice(0, 8));
                         if (narrow) setTab("");
                         input.current?.focus();
@@ -1316,7 +1321,7 @@ function ThreadView({
                       )?.[0] || "")
                   : "We can offer the listed price only.",
               );
-              finish(review.id);
+              linkDraft(review);
               if (narrow) setTab("");
               input.current?.focus();
             }}
@@ -1345,8 +1350,8 @@ function ThreadView({
               <small>
                 {temporary && t.needs_response
                   ? "Reply needed"
-                  : temporary && blockers
-                    ? "Decision or action pending"
+                  : temporary && autoReason
+                    ? "Handback paused"
                     : temporary && t.resume_at
                       ? left > 0
                         ? "Handback in " + left + " min"
@@ -1518,21 +1523,16 @@ function ThreadView({
           </button>
         )}
         <div className="composeArea">
-          {finalize && finalize === replyReview?.id && (
+          {linkedDraft && (
             <small>
-              Sending this reply will close the discount request.{" "}
-              <button onClick={() => finish("")}>Keep open</button>
+              {staleLink ? "Check the changed request or remove the link to send a normal reply." :
+                "Linked to " + linkedDraft.kind + " · Sending completes this request."}{" "}
+              <button onClick={() => linkDraft(null)}>Remove link</button>
             </small>
           )}
-          {takeover && !own ? (
+          {cannotReply ? (
             <p className="rvError">
               Staff takeover active. Only the holder can reply.
-            </p>
-          ) : cannotReply ? (
-            <p className="rvError">
-              {review?.state === "resolved"
-                ? "This review is resolved. Reopen it or choose another active request."
-                : "Only the assigned handler can reply to this review."}
             </p>
           ) : minutes > 0 && connected ? (
             <form
@@ -1622,6 +1622,7 @@ function ThreadView({
                       const res = await action("assist", {
                         latest: latest?.id,
                       });
+                      linkDraft(null);
                       draft(res.text);
                     })
                   }
@@ -1691,34 +1692,31 @@ function ThreadView({
                 [
                   "autopilot",
                   "Autopilot",
-                  "AI handles eligible messages.",
-                  !human ||
-                    !setup.allowAutopilot ||
-                    (!manager && !own) ||
-                    !!t.needs_response ||
-                    pending.some((r) => r.kind !== "follow_up"),
+                  autoReason || "AI replies from the next message. Business requests stay with staff.",
+                  !human || !!autoReason,
                 ],
                 [
                   "review",
                   "Staff review",
-                  "Temporary assistance. Hand back after " +
-                    (data?.settings?.minutes || 15) +
-                    " minutes without outstanding work.",
+                  autoReason || "AI resumes after " + (data?.settings?.minutes || 15) +
+                    " idle minutes once the customer is answered. Open business requests stay assigned.",
                   temporary || (!!takeover && !manager && !own),
                 ],
                 [
                   "takeover",
                   "Staff takeover",
-                  "Only the takeover holder can reply. Manually release to restart automation.",
+                  !manager && !own && !data?.settings?.agents ? "An owner must allow staff takeovers." :
+                  "Only the holder can reply. No automatic handback.",
                   own || (!manager && (!data?.settings?.agents || !!takeover)),
                 ],
               ].map(([k, title, description, disabled]) => (
                 <button
                   key={String(k)}
+                  aria-current={(takeover ? "takeover" : human ? "review" : "autopilot") === k}
                   disabled={busy || !!disabled}
                   onClick={() => mode(String(k))}
                 >
-                  <b>{title}</b>
+                  <b>{title}{(takeover ? "takeover" : human ? "review" : "autopilot") === k && <span>Current</span>}</b>
                   <small>{description}</small>
                 </button>
               ))}
@@ -1813,13 +1811,11 @@ function ThreadView({
             </div>
           ) : panel === "Templates" ? (
             cannotReply ? (
-              <p>Check the current request and assignee before sending.</p>
+              <p>Only the staff member holding this conversation can send.</p>
             ) : (
               <Templates
-                key={replyReview?.id}
                 tenantId={tenantId}
                 id={id}
-                review={replyReview}
                 latest={latest?.id}
               />
             )
@@ -1883,6 +1879,7 @@ function ThreadView({
                       warn("Draft is too long.");
                       return;
                     }
+                    linkDraft(null);
                     draft(text);
                     close();
                   }}

@@ -159,6 +159,7 @@ export async function GET(request: Request) {
     );
   return NextResponse.json({
     pending: queue.data?.map((r) => r.conversation_id) ?? [],
+    hold: reviews.data?.hold,
     activity: reviews.data?.activity,
     settings: reviews.data?.settings,
     reviews: reviews.data?.reviews ?? [],
